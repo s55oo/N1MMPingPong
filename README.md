@@ -1239,6 +1239,8 @@ A QSO dated more than two seconds ahead of the master produces a clock warning.
 When the master still runs v1.122, Overview on the master PC can supply its
 legacy CQ WW recovery feed. After upgrading the master, it handles recovery itself.
 
+Hover over the desktop lamp to see station, lock and version details. Moving the pointer away collapses that row.
+
 Every lamp shows both logged signals on the lamp's **lower corners**, like the
 name and frequency at the top: RUN (Multi-Single) or TX1 (Multi-Two) bottom
 left, MULT or TX2 bottom right – e.g. `RUN 20 m · 6:12` and `MULT 15 m · clear`,

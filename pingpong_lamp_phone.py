@@ -126,7 +126,7 @@ class PhoneMixin:
             "who": self._who_text,
             "freq": self._freq_text,
             "border": "" if border == self._window_bg else self._hex(border),
-            "info": self.info.cget("text")[:300],
+            "info": (getattr(self, "_phone_details", None) or self.info.cget("text"))[:300],
         }
         warning = getattr(self, "_contest_warning", None)
         if warning:

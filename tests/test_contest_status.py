@@ -201,6 +201,24 @@ class LampRelayTest(unittest.TestCase):
         self.assertIsNone(receive(state=None, flash=[valid]))
         self.assertIsNone(receive(state=dict(category="activity", last={}, signals={}), flash=[valid]))
 
+    def test_hover_reveals_station_details_and_preserves_operating_notice(self):
+        from n1mm_lamps import DisplayApp
+        from test_band_alert import Label
+
+        lamp = DisplayApp.__new__(DisplayApp)
+        lamp.canvas = object()
+        lamp.info = Label()
+        for compact in (False, True):
+            lamp._compact = compact
+            for hover in (False, True, False):
+                lamp._set_details_hover(hover)
+                lamp._station_details("INB1 · update it")
+                lamp._layout_info()
+                self.assertEqual(bool(lamp.info.winfo_manager()), hover)
+                self.assertEqual(lamp._phone_details, "INB1 · update it")
+            lamp._station_details("INB1 · update it", "F12 ignored  ·  ")
+            self.assertEqual(lamp.info.cget("text"), "F12 ignored")
+
     def test_red_banner_stays_visible_in_manually_resized_lamp(self):
         import tkinter as tk
         from pingpong_lamp_band import BandAlertMixin

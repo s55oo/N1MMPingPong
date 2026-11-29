@@ -170,6 +170,12 @@ class Label:
     def pack_forget(self):
         self.mapped = False
 
+    def cget(self, key):
+        return getattr(self, key)
+
+    def winfo_manager(self):
+        return "pack" if self.mapped else ""
+
     def winfo_ismapped(self):
         return self.mapped
 

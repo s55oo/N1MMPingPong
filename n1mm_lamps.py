@@ -736,11 +736,30 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             frame, text="", font=("Segoe UI", 8), justify=tk.CENTER, wraplength=340,
             bg=UI_BG, fg=UI_TEXT,
         )
-        self.info.pack(fill=tk.X, pady=(2, 0))
+        self._details_hovered = False
+        for widget in (self.canvas, self.info):
+            widget.bind("<Enter>", lambda event: self._set_details_hover(True), add="+")
+            widget.bind("<Leave>", lambda event: self._set_details_hover(False), add="+")
         self.root.after(60, self._dark_titlebar)
         self._info_fg = self.info.cget("fg")
         # Click on the line under the lamp: enter the network password when asked for.
         self.info.bind("<Button-1>", lambda e: self._password_click())
+
+    def _set_details_hover(self, hovered):
+        self._details_hovered = hovered
+
+    def _station_details(self, details, notice=""):
+        self._phone_details = notice + details
+        self.info.configure(text=self._phone_details if self._details_hovered else notice.removesuffix("  ·  "))
+
+    def _layout_info(self):
+        # In compact mode urgent messages use the canvas; expanded details
+        # get their own row so they cannot push the corner timers off the lamp.
+        show = bool(self.info.cget("text")) and (not self._compact or self._details_hovered)
+        if show and not self.info.winfo_manager():
+            self.info.pack(after=self.canvas, fill=tk.X, pady=(2, 0))
+        elif not show and self.info.winfo_manager():
+            self.info.pack_forget()
 
     def _dark_titlebar(self):
         """Windows 10/11: dark title bar to match the dark window."""
@@ -928,7 +947,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             self.frame.configure(padx=8, pady=6)
             self.top.pack(fill=tk.X, pady=(0, 2))
             self.canvas.pack(fill=tk.X)
-            self.info.pack(fill=tk.X, pady=(2, 0))
+            self._layout_info()
             self.root.after(60, self._dark_titlebar)  # the title bar is new again
             self.root.geometry("+{}+{}".format(x, y))
         self.root.attributes("-topmost", True)
@@ -988,7 +1007,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         (top-right), CQ WW status on the lower corners (RUN / TX1 left,
         MULT / TX2 right) always; the status line in compact mode."""
         who = self._who_text
-        info = self.info.cget("text") if self._compact else ""
+        info = self.info.cget("text") if self._compact and not self._details_hovered else ""
         fg = self.text_on(self.canvas.cget("bg"))
         left, right = getattr(self, "_contest_corners", ("", ""))
         moved = False
@@ -1145,6 +1164,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self._pp_locked, self._pp_holder = locked, holder
         calls = all_calls if active is None else []
         self._show_border(owners, now, all_calls)
+        self._phone_details = None
 
         if now < self._test_until:
             self._show_test(now)
@@ -1183,8 +1203,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                 self.canvas.itemconfigure(self.text_id, text=shown)
                 self.canvas.itemconfigure(self.text_id, font=self._font_for(shown))
             role = self.role_label(active)
-            self.info.configure(
-                text="  ·  ".join(
+            self._station_details(
+                "  ·  ".join(
                     part for part in (
                         self.station_title(active),
                         role,
@@ -1238,8 +1258,6 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             if hint:
                 header = hint + "  ·  " + header
             pp_note = self._pingpong_note(now)
-            if pp_note:
-                header = pp_note + "  ·  " + header
             if self._pp_locked:
                 header = "slot taken by {} – wait for RUN{}  ·  ".format(
                     self.station_name(self._pp_holder) if self._pp_holder else "INB",
@@ -1254,7 +1272,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             parts = self._station_rows(now)
             parts.extend(self._peer_rows(now))
             rows = "  ·  ".join(parts) if parts else "waiting for N1MM…"
-            self.info.configure(text=header + rows)
+            details = (pp_note + "  ·  " if pp_note else "") + rows
+            self._station_details(details, header)
         self._update_tail()
 
     def _update_tail(self):
@@ -1262,12 +1281,13 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         warns = [w for w in (self._master_warn, self._port_warning()) if w]
         warns += self._password_warnings(time.time())
         if warns:
-            self.info.configure(
-                text="  ·  ".join("⚠ " + w for w in warns) + "  ·  " + self.info.cget("text"),
+            self._station_details(
+                "  ·  ".join("⚠ " + w for w in warns) + "  ·  " + self.info.cget("text"),
                 fg=UI_WARN,
             )
         elif self.info.cget("fg") != self._info_fg:
             self.info.configure(fg=self._info_fg)
+        self._layout_info()
         self._sync_compact()
 
     def _test_rotate(self, limit=TEST_LOG_LIMIT):
