@@ -46,6 +46,57 @@ class ContestStatusTest(unittest.TestCase):
 
 
 class LampRelayTest(unittest.TestCase):
+    def test_external_gap_resume_and_native_takeover(self):
+        from unittest.mock import Mock, patch
+        from test_band_alert import band_lamp
+        import pingpong_contest_log as log
+
+        master = band_lamp(_i_am_master=True, _contest_selection=None, _contest_folder="",
+                           _contest_radio_seen=100)
+        master.stop = Mock()
+        client = band_lamp()
+        state = {"category": "MS", "signals": {"RUN": None, "MULT": None}, "last": {}}
+        clock = [100]
+        forwarded = []
+
+        def send(share, data):
+            self.assertTrue(client._contest_take(data, "master"))
+            forwarded.append(client._contest_msg["instance"])
+
+        def external(seq):
+            msg = dict(v=1, instance="external", seq=seq, sent=clock[0], ttl=10, state=state)
+            master.on_band_local("127.0.0.1", contest.MAGIC + json.dumps(msg).encode())
+
+        with patch.object(log, "MasterLog") as lookup, patch("time.time", side_effect=lambda: clock[0]), \
+                patch("time.monotonic", side_effect=lambda: clock[0]), patch("pingpong_lamp_band.send_relay", side_effect=send):
+            db = lookup.return_value
+            db.detail = "test log"
+            db.reader.warnings.packet.return_value = []
+            db.read.return_value = state
+            db.external_allowed = True
+            master.stop.is_set.side_effect = [False] * 5 + [True]
+
+            def tick(delay):
+                if clock[0] == 100:
+                    external(1)
+                    clock[0] += 11
+                    return
+                if clock[0] == 111:
+                    self.assertGreaterEqual(clock[0], client._contest_expires)
+                    external(2)
+                    db.external_allowed = False
+                elif clock[0] == 113:
+                    external(3)  # ignored while native owns the feed
+                    db.external_allowed = True
+                elif clock[0] == 115:
+                    db.external_allowed = False
+                clock[0] += 2
+            master.stop.wait.side_effect = tick
+            log.publish_loop(master)
+        self.assertEqual(len(forwarded), 4)
+        self.assertEqual(forwarded[:2], ["external", "external"])
+        self.assertEqual(len(set(forwarded[1:])), 3)
+
     def test_master_only_ordering_expiry_and_handoff(self):
         import time
         from unittest.mock import Mock, patch

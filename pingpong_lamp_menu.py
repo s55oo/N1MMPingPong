@@ -59,13 +59,13 @@ class OptionsMixin:
         display.add_separator()
         display.add_checkbutton(label="Night mode (dim lamp colors)", variable=self.var_night,
                                 command=self._night_changed)
-        display.add_checkbutton(label="Show time since my last CQ WW QSO", variable=self.var_last_qso,
+        display.add_checkbutton(label="Show time since my last QSO", variable=self.var_last_qso,
                                 command=lambda: self.settings.set("show_last_qso", self.var_last_qso.get()))
         for nr, role in self._contest_roles.items():
             signals = tk.Menu(display, tearoff=0)
             for name in ("Unassigned", "RUN", "MULT"):
                 signals.add_radiobutton(label=name, variable=role, value=name)
-            display.add_cascade(label=f"Radio {nr} · CQ WW Multi-Single role", menu=signals)
+            display.add_cascade(label=f"Radio {nr} · RUN/MULT assignment", menu=signals)
         menu.add_cascade(label="Display", menu=display)
 
         # Calls and keys

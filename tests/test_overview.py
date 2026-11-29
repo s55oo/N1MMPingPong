@@ -31,6 +31,9 @@ def make_overview():
     o._contest_order = o._restart_pending = None
     o._timer_history = []
     o._timer_status = None
+    o._timer_expiry = 0
+    o._contest_source = o._restart_candidate = o._contest_instance = None
+    o._contest_dates = False
     o._retired_native = {}
     o.error = o.web_error = ""
     o._hex = {}
@@ -60,6 +63,68 @@ def hello(o, node_id, host, alias, role="", status="", ver=None, **kw):
 
 def relay(o, node_id, *args, **kw):
     o._packet("10.0.0.9", m.make_relay(node_id, radio(*args, **kw)))
+
+
+class TimerIntegrationTest(unittest.TestCase):
+    def test_new_master_handles_date_error_even_with_legacy_input_disabled(self):
+        from unittest.mock import Mock, patch
+
+        app = make_overview()
+        hello(app, "master", "master", "RUN", ver="1.123", block_time=30)
+        app._contest_dates = True
+        app._contest_source = ("master", time.monotonic() + 60)
+        app._restart_candidate = ("master", ("log",), time.monotonic(), "verified")
+        self.assertIsNone(app._recovery_target())
+        for port in ("0", "46071"):
+            app.stop = Mock()
+            app.stop.is_set.side_effect = [False, True]
+            with patch.object(ov.pp.upd, "Settings") as settings, patch.object(
+                    ov.contest_log, "OverviewRecovery") as fallback:
+                settings.return_value.get_text.return_value = port
+                app._contest_recovery_loop()
+                fallback.assert_not_called()
+            self.assertEqual(app._contest_note, "Master is supplying its own contest status.")
+
+    def test_legacy_publisher_resumes_with_fresh_instance(self):
+        from unittest.mock import Mock, patch
+
+        app = make_overview()
+        hello(app, "master", "master", "RUN", ver="1.122", block_time=30)
+        app.stop = Mock()
+        app.stop.is_set.side_effect = [False, False, True]
+        def native_handoff(_):
+            # A short native feed began and expired before the next iteration.
+            app._contest_order = (("master", "native"), 8, int(time.time()))
+        app.stop.wait.side_effect = native_handoff
+        with patch.object(ov.pp.upd, "Settings") as settings, patch.object(
+                ov.contest_log, "OverviewRecovery") as fallback, patch.object(
+                ov.socket, "socket") as socket, patch.object(ov.contest_log, "local_input", return_value=True):
+            settings.return_value.get_text.return_value = "46071"
+            recovery = fallback.return_value
+            recovery.instance = "legacy-first"
+            recovery.packet.side_effect = lambda *args: recovery.instance.encode()
+            app._contest_recovery_loop()
+        sends = socket.return_value.__enter__.return_value.sendto.call_args_list
+        self.assertEqual(sends[0].args[0], b"legacy-first")
+        self.assertEqual(sends[1].args[0], app._contest_instance.encode())
+        self.assertNotEqual(sends[0].args[0], sends[1].args[0])
+
+    def test_resumed_heartbeat_records_expiry_between_snapshot_refreshes(self):
+        import json
+        from unittest.mock import patch
+
+        app = make_overview()
+        wall = int(time.time())
+        with patch("time.time", return_value=wall) as clock, patch("time.monotonic", return_value=100) as mono:
+            hello(app, "master", "master", "RUN", ver="1.124", block_time=30)
+            msg = dict(v=1, instance="native", sent=wall, ttl=10, seq=1, state=None)
+            app._packet("10.0.0.9", ov.contest.MAGIC + json.dumps(msg).encode())
+            clock.return_value += 11
+            mono.return_value += 11
+            msg.update(sent=wall+11, seq=2)
+            app._packet("10.0.0.9", ov.contest.MAGIC + json.dumps(msg).encode())
+        self.assertIn("feed expired", app._timer_history[-2])
+        self.assertIn("inactive", app._timer_history[-1])
 
 
 class StatsTest(unittest.TestCase):

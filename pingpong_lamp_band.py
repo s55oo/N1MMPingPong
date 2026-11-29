@@ -64,10 +64,11 @@ class BandAlertMixin:
         if src not in band.LOOPBACK:
             return  # the socket only listens on 127.0.0.1; checked again anyway
         if data.startswith(contest.MAGIC):
-            if (self._i_am_master and not getattr(self, "_contest_local_owner", False) and getattr(self, "_contest_selection", None) is None
-                    and self._contest_take(data, "me")):
-                self._contest_external_until = self._contest_expires
-                send_relay(self._share, data)
+            with self.lock:
+                if (self._i_am_master and not getattr(self, "_contest_local_owner", False)
+                        and getattr(self, "_contest_selection", None) is None
+                        and self._contest_take(data, "me")):
+                    send_relay(self._share, data)
             return
         msg, why = band.validate(data, time.time())
         if msg is None:
@@ -151,7 +152,7 @@ class BandAlertMixin:
             pc = os.environ.get("COMPUTERNAME") or socket.gethostname()
             text = contest.display(msg, now, {pc}, self.var_last_qso.get(), stale)
         elif getattr(self, "var_last_qso", None) is not None and self.var_last_qso.get():
-            text = "Waiting for Application Info · open or reselect the contest on the master"
+            text = "Waiting for contest status from the master"
         if text == getattr(self, "_contest_text", ""):
             return
         self._contest_text = text

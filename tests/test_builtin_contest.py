@@ -151,10 +151,10 @@ class BuiltinContestTest(unittest.TestCase):
         self.at += 50 * 60
         self.assertEqual(self.read()["signals"]["TX1"], {"band": "40", "used": 1})
 
-    def test_waiting_for_application_info_when_display_enabled(self):
+    def test_waiting_for_contest_status_when_display_enabled(self):
         app = band_lamp(var_last_qso=Var(True), _contest_label=Mock())
         app._contest_update("me", self.at)
-        self.assertIn("Waiting for Application Info", app._contest_text)
+        self.assertIn("Waiting for contest status", app._contest_text)
         app.var_last_qso.set(False)
         app._contest_update("me", self.at)
         self.assertEqual(app._contest_text, "")

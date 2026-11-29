@@ -74,7 +74,7 @@ def database_dirs():
     return dirs
 
 
-TRN_NAME = re.compile(r"(?:(.+\.s3db)\s*[-–—]\s*)?([\w-]+)\s*[-–—]\s*"
+TRN_NAME = re.compile(r"(?:(.+\.s3db)\s*[-–—]\s*)?(.+?)\s*[-–—]\s*"
                       r"(\d{4}-\d{2}-\d{2})\s*[-–—]\s*(\d+)\.trn", re.IGNORECASE)
 
 
@@ -94,8 +94,8 @@ def contest_weekend(name, now):
     return calendar.timegm((year, month, sunday - 1, 0, 0, 0))
 
 
-def latest_transaction(roots, now):
-    """Select by write time across ALL contests before checking for CQ WW."""
+def latest_transaction(roots, now, *, any_contest=False):
+    """Select by write time across all contests; legacy Overview supports only CQ WW."""
     newest = -1
     candidates = set()
     for root in roots:
@@ -126,7 +126,9 @@ def latest_transaction(roots, now):
         raise NoTransaction(f"Unrecognized transaction filename: {path.name}")
     db, name, date, nr = match.groups()
     start = utc(date)
-    if not cqww(name) or start is None or not contest_weekend(name, now) <= now < contest_weekend(name, now) + 48 * 3600:
+    if start is None:
+        raise NoTransaction(f"Invalid transaction date: {path.name}")
+    if not any_contest and (not cqww(name) or not contest_weekend(name, now) <= now < contest_weekend(name, now) + 48 * 3600):
         raise NoTransaction(f"The newest transaction file is outside the active CQ WW contest: {path.name}")
     root = path.parent.parent
     if db:
@@ -164,7 +166,9 @@ def unknown(reason=""):
 
 
 def contest_name(name):
-    return str(name or "").upper().replace("-", "").replace(" ", "").replace("CQWWDX", "CQWW")
+    name = str(name or "").strip().upper()
+    cq = name.replace("-", "").replace(" ", "").replace("CQWWDX", "CQWW")
+    return cq if cq in ("CQWWCW", "CQWWSSB") else name
 
 
 def cqww(name):
@@ -282,13 +286,14 @@ def snapshot(db, nr, announced, now, violations, expected_date=None, operating_s
         evidence["stored_start"] = start
     if expected_date and not matches_date(start, expected_date):
         return unknown("contest_dates")
-    if not cqww(info["ContestName"]):
-        return None
+    generic = not cqww(info["ContestName"])
+    if generic:
+        start = None  # Other contests can span any number of days.
     if operating_start is not None:
         start = operating_start
     op = str(info["OperatorCategory"] or "").upper()
     tx = str(info["TransmitterCategory"] or "").upper()
-    if op in ("SINGLE-OP", "SINGLE-OP-ASSISTED", "CHECKLOG"):
+    if generic or op in ("SINGLE-OP", "SINGLE-OP-ASSISTED", "CHECKLOG"):
         category = "activity"
     elif op == "MULTI-OP" and (tx == "UNLIMITED" or str(info["StationCategory"] or "").upper() == "DISTRIBUTED"):
         category = "activity"
@@ -350,7 +355,7 @@ def snapshot(db, nr, announced, now, violations, expected_date=None, operating_s
                 else:
                     qualifies = None
             signals[names[int(role) - 1]].append((ts, band, str(row["ID"]), qualifies))
-    if operating_start is not None and latest is not None:
+    if (operating_start is not None or generic) and latest is not None:
         # N1MM indexes TS. Restrict to this UTC day or later, then compare
         # parsed timestamps so equivalent ISO spellings count as a tie.
         day = time.strftime("%Y-%m-%d", time.gmtime(latest))
@@ -463,9 +468,6 @@ class LogReader:
 
     def read(self, selected, folder, now, expected_date=None, operating_start=None):
         name, nr, contest = selected
-        if contest and not cqww(contest):
-            self.close()
-            return None
         same_log = False
         try:
             paths = database_paths(name, folder)
@@ -517,7 +519,7 @@ class LogReader:
             return self.state
         except sqlite3.OperationalError as exc:
             if same_log and (getattr(exc, "sqlite_errorcode", 0) & 255) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                if operating_start is None and self.state and self.warnings.packet() and now - self.last_read <= FLASH_SECONDS:
+                if operating_start is None and cqww(contest) and self.state and self.warnings.packet() and now - self.last_read <= FLASH_SECONDS:
                     return self.state
                 return unknown()
             self.close()
@@ -536,45 +538,55 @@ class MasterLog:
         self.reader = LogReader()
         self.detail = ""
         self.saved = None
+        self.cache_dirty = False
         if cache:
             try:
                 value = json.loads(cache.read_text(encoding="utf-8"))
                 if isinstance(value, list):
-                    if len(value) == 2 and value[0] == "switched" and type(value[1]) is int:
+                    if (len(value) == 2 and value[0] == "switched" and type(value[1]) is int
+                            and 0 <= value[1] < 253402300800):
                         self.saved = value
                     elif (len(value) == 6 and all(isinstance(value[i], str) for i in (0, 2, 3))
                           and all(type(value[i]) is int for i in (1, 4, 5))
-                          and 0 <= value[4] < 253402300800 and cqww(value[3])):
+                          and Path(value[0]).is_absolute() and Path(value[0]).suffix.lower() == ".s3db"
+                          and value[2].isdecimal() and value[3].strip()
+                          and 0 <= value[4] < 253402300800 and 0 <= value[5] < 253402300800
+                          and value[5] == (contest_weekend(value[3], value[5]) if cqww(value[3]) else 0)):
                         self.saved = value
-            except (OSError, ValueError):
+            except (OSError, ValueError, OverflowError, RecursionError):
                 pass
 
     def remember(self, identity):
-        if identity == self.saved:
-            return
-        if self.cache:
-            tmp = self.cache.with_suffix(".tmp")
-            try:
-                tmp.write_text(json.dumps(identity), encoding="utf-8")
-                tmp.replace(self.cache)
-            except OSError:
-                self.detail += " (session file unavailable)"
-        self.saved = identity
+        if self.saved != identity:
+            self.saved = identity
+            self.cache_dirty = True
 
     def read(self, selected, live, now):
+        state = self._read(selected, live, now)
+        if self.cache_dirty and self.cache:
+            tmp = self.cache.with_suffix(".tmp")
+            try:
+                tmp.write_text(json.dumps(self.saved), encoding="utf-8")
+                tmp.replace(self.cache)
+                self.cache_dirty = False
+            except OSError:
+                self.detail += " (session file unavailable)"
+        return state
+
+    def _read(self, selected, live, now):
         date = None
         cache_only = False
         self.external_allowed = False
         if selected is None:
             try:
                 roots = {Path(self.folder)} if self.folder else database_dirs()
-                selected, date = latest_transaction(roots, now)
+                selected, date = latest_transaction(roots, now, any_contest=True)
             except MissingTransaction as exc:
                 # A cached path is only a hint inside configured roots. The DB
                 # identity, contest instance and UTC weekend must still match.
                 saved = self.saved
                 if (not saved or len(saved) != 6 or
-                        not saved[5] <= now < saved[5] + 48 * 3600 or
+                        (saved[5] != 0 and not saved[5] <= now < saved[5] + 48 * 3600) or
                         Path(saved[0]).parent not in {r.resolve() for r in roots}):
                     self.external_allowed = not saved
                     self.detail = str(exc)
@@ -588,41 +600,46 @@ class MasterLog:
                 self.reader.close()
                 return unknown("unverified_log")
         self.detail = f"{Path(selected[0]).name} / {selected[2]} #{selected[1]}"
-        if not cqww(selected[2]):
-            if not self.saved or self.saved[0] != "switched":
-                self.remember(["switched", int(now)])
-            self.reader.close()
-            return None
         if date is None and self.saved and len(self.saved) == 6:
             old_path, _, old_nr, old_mode, _, _ = self.saved
-            if (Path(selected[0]).name.casefold(), selected[1], contest_name(selected[2])) != (
-                    Path(old_path).name.casefold(), old_nr, old_mode):
+            if ((Path(selected[0]).is_absolute() and Path(selected[0]).resolve() != Path(old_path)) or
+                    (Path(selected[0]).name.casefold(), selected[1], contest_name(selected[2])) != (
+                    Path(old_path).name.casefold(), old_nr, old_mode)):
                 self.remember(["switched", int(now)])
         if not live:
             return unknown("radio_offline")
-        weekend = contest_weekend(selected[2], now)
-        if not weekend <= now < weekend + 48 * 3600:
-            self.remember(None)
+        weekend = contest_weekend(selected[2], now) if cqww(selected[2]) else 0
+        if weekend and not weekend <= now < weekend + 48 * 3600:
+            if date:
+                return None
             state = self.reader.read(selected, self.folder, now)
             start = self.reader.evidence.get("stored_start")
             if start and not start <= now < start + 48 * 3600:
                 return unknown("contest_dates")
             return state
-        state = self.reader.read(selected, self.folder, now, expected_date=date, operating_start=weekend)
+        state = self.reader.read(selected, self.folder, now, expected_date=date, operating_start=weekend or None)
         if not state or state["category"] == "unknown":
             if state and state.get("reason") in ("conflicting_log", "contest_mismatch", "contest_dates"):
-                self.remember(None)
+                if self.saved and len(self.saved) == 6:
+                    self.remember(["switched", int(now)])
             return state
         path, inode, nr, mode, _, _ = self.reader.key
         identity = [str(path.resolve()), inode, nr, mode, self.reader.evidence["stored_start"], weekend]
         if cache_only and identity != self.saved:
             return unknown("unverified_log")
+        latest = self.reader.evidence["latest"]
+        if date and self.saved and len(self.saved) == 6 and self.saved != identity:
+            # A recent QSO in a different DB may predate the last AppInfo
+            # switch. Require new logging after observing the disagreement.
+            self.remember(["switched", int(now)])
+        if date and latest is None:
+            return unknown("stale_log")
         if (date and self.saved and len(self.saved) == 2 and self.saved[0] == "switched"
                 and isinstance(self.saved[1], int) and self.reader.evidence["latest"] <= self.saved[1]):
             return unknown("unverified_log")
-        if date and self.saved != identity and now - self.reader.evidence["latest"] > 1800:
+        if date and (self.saved != identity or (cache_only and not weekend)) and now - latest > 1800:
             self.detail += " (waiting for a recent QSO to verify this log)"
-            return unknown("stale_log")
+            return unknown("stale_log") if weekend else None
         if self.reader.evidence["latest"] is not None and identity[4] is not None:
             self.remember(identity)
         return state
@@ -631,20 +648,16 @@ class MasterLog:
 def publish_loop(app):
     master_log = MasterLog(app._contest_folder, getattr(app, "_contest_cache", None))
     reader = master_log.reader
-    instance = uuid.uuid4().hex
+    instance = None
     seq = 0
-    was_master = False
     inherited = {}
     try:
         while not app.stop.is_set():
-            selected = app._contest_selection
-            if app._i_am_master:
-                if not was_master:
-                    with app.lock:
-                        previous = getattr(app, "_contest_msg", None) or {}
-                    inherited = {f["event"]: f for f in previous.get("flash", []) if "event" in f}
-                    was_master = True
+            with app.lock:
+                selected = app._contest_selection
+                master = app._i_am_master
                 seen = app._contest_radio_seen
+            if master:
                 try:
                     state = master_log.read(selected, seen is not None and time.monotonic() - seen <= 30, time.time())
                 except (OSError, ValueError, TypeError, OverflowError, sqlite3.Error) as exc:
@@ -652,24 +665,32 @@ def publish_loop(app):
                     master_log.external_allowed = False
                     reader.close()
                     state = unknown("unverified_log")
-                if getattr(app, "_contest_external_until", 0) and not master_log.external_allowed:
-                    instance = uuid.uuid4().hex
-                    app._contest_external_until = 0
-                seq += 1
-                msg = dict(v=1, instance=instance, seq=seq, sent=int(time.time()), ttl=10, state=state, log=master_log.detail[:256])
-                if state and state.get("category") in ("MS", "M2"):
-                    if inherited:
-                        reader.warnings.inherit(inherited)
-                        inherited = {}
-                    msg["flash"] = reader.warnings.packet()
-                packet = MAGIC + json.dumps(msg, separators=(",", ":")).encode()
                 with app.lock:
                     if app._i_am_master and app._contest_selection == selected:
                         app._contest_local_owner = not master_log.external_allowed
-                        if app._contest_local_owner or not getattr(app, "_contest_external_until", 0):
-                            app._publish_contest(packet)
+                        if master_log.external_allowed:
+                            # The external sender's own TTL expires its status.
+                            # An interleaved native heartbeat would retire that sender.
+                            instance = None
+                        else:
+                            if instance is None:
+                                instance = uuid.uuid4().hex
+                                seq = 0
+                                previous = getattr(app, "_contest_msg", None) or {}
+                                inherited = {f["event"]: f for f in previous.get("flash", []) if "event" in f}
+                            seq += 1
+                            msg = dict(v=1, instance=instance, seq=seq, sent=int(time.time()),
+                                       ttl=10, state=state, log=master_log.detail[:256])
+                            if state and state.get("category") in ("MS", "M2"):
+                                if inherited:
+                                    reader.warnings.inherit(inherited)
+                                    inherited = {}
+                                msg["flash"] = reader.warnings.packet()
+                            app._publish_contest(MAGIC + json.dumps(msg, separators=(",", ":")).encode())
             else:
-                was_master = False
+                with app.lock:
+                    app._contest_local_owner = False
+                instance = None
                 reader.close()
             app.stop.wait(2)
     finally:

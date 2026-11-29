@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import uuid
 from tkinter import messagebox, simpledialog, ttk  # noqa: F401  (simpledialog: tests)
 
 import n1mm_lamps as pp
@@ -140,11 +141,8 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             port = int(settings.get_text("band_alert", "port", str(band.BAND_PORT)))
         except ValueError:
             port = band.BAND_PORT
-        if not 0 < port <= 65535:
-            self._contest_note = "The master lamp’s local band-alert input is disabled in pingpong.ini."
-            return
-        recovery = contest_log.OverviewRecovery(settings.get_text("contest", "database_folder", ""))
-        self._contest_instance = recovery.instance
+        recovery = None
+        last_publication = None
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
                 while not self.stop.is_set():
@@ -157,28 +155,62 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                             live = master and now - max(master.radio_seen, getattr(master, "local_radio_seen", 0)) <= 30
                             native = self._contest_source
                             dates = self._contest_dates
+                            legacy = self._legacy_timer_master(master)
+                            publication = (master.id, self._contest_order) if legacy else None
                         supplied = master and native and native[0] == master.id and native[1] > time.monotonic()
-                        if (src and contest_log.local_input(src, {src})
-                                and (not supplied or dates)):
+                        if (legacy and 0 < port <= 65535 and (not supplied or dates)
+                                and contest_log.local_input(src, {src})):
+                            if recovery is None:
+                                recovery = contest_log.OverviewRecovery(settings.get_text("contest", "database_folder", ""))
+                                self._contest_instance = recovery.instance
+                            if not supplied and last_publication and publication != last_publication:
+                                # Clients retire an old publisher after a handoff.
+                                with self.lock:
+                                    retired_id = last_publication[0], recovery.instance
+                                    self._retired_native[retired_id] = time.monotonic() + 302
+                                    recovery.instance = self._contest_instance = uuid.uuid4().hex
+                                last_publication = None
                             packet = recovery.packet(now, live)
-                            self._contest_note = recovery.note
                             with self.lock:
-                                self._restart_candidate = ((master.id, recovery.verified, time.monotonic(), recovery.note)
-                                                           if supplied and dates and recovery.verified else None)
-                            if packet and not supplied:
-                                sender.sendto(packet, ("127.0.0.1", port))
+                                # Discovery and native status can change during a DB read.
+                                current = self._masters(time.time())
+                                if current == [master] and self._legacy_timer_master(master):
+                                    self._contest_note = recovery.note
+                                    native = self._contest_source
+                                    supplied = native and native[0] == master.id and native[1] > time.monotonic()
+                                    self._restart_candidate = ((master.id, recovery.verified, time.monotonic(), recovery.note)
+                                                               if supplied and self._contest_dates and recovery.verified else None)
+                                    if packet and not supplied and self._contest_order == publication[1]:
+                                        sender.sendto(packet, ("127.0.0.1", port))
+                                        last_publication = publication
                         else:
                             self._restart_candidate = None
-                            recovery.reader.close()
-                            self._contest_note = ("Master is supplying its own contest status."
-                                                  if master and native and native[0] == master.id and native[1] > time.monotonic()
-                                                  else "Waiting for one active master lamp on this PC.")
+                            if recovery:
+                                recovery.reader.close()
+                            if supplied:
+                                self._contest_note = "Master is supplying its own contest status."
+                            elif legacy and not 0 < port <= 65535:
+                                self._contest_note = "The legacy master’s local band-alert input is disabled in pingpong.ini."
+                            elif master and not legacy:
+                                self._contest_note = "Waiting for timer status from the master."
+                            else:
+                                self._contest_note = "Waiting for one active master lamp on this PC."
                     except (OSError, ValueError) as exc:
                         self._restart_candidate = None
                         self._contest_note = str(exc)
                     self.stop.wait(2)
         finally:
-            recovery.reader.close()
+            if recovery:
+                recovery.reader.close()
+
+    @staticmethod
+    def _legacy_timer_master(master):
+        return master is not None and version_key(master.hello.get("version", ""))[:2] == (1, 122)
+
+    def _expire_timer_history(self, mono):
+        if self._timer_expiry and mono >= self._timer_expiry:
+            self._timer_transition("Timer feed expired; waiting for next packet")
+            self._timer_expiry = 0
 
     def _timer_transition(self, status):
         # Caller holds self.lock. Heartbeats only extend the expiry.
@@ -202,7 +234,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             if candidate and pending and pending[0] == candidate[0] and pending[1] > now:
                 return None
             if (candidate and len(masters) == 1 and masters[0].id == candidate[0]
-                    and candidate[0] not in ("", "*") and self._contest_dates
+                    and self._legacy_timer_master(masters[0]) and candidate[0] not in ("", "*") and self._contest_dates
                     and self._contest_source and self._contest_source[0] == candidate[0]
                     and self._contest_source[1] > now and now - candidate[2] < 5
                     and contest_log.local_input(masters[0].src, {masters[0].src})):
@@ -224,7 +256,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             return
         if self._send_command(pp.make_command("restart", to=current[0])):
             self._restart_pending = current[0], time.monotonic() + 60
-            self._event("-", "Master lamp restart requested for CQ WW recovery")
+            self._event("-", "Legacy master lamp restart requested for timer recovery")
             messagebox.showinfo(TITLE, "Restart requested. Keep Overview open and watch for "
                                 "the master to relay recovered status.", parent=self.root)
         else:
@@ -389,6 +421,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                             self._contest_recovered = masters[0].id, end
                         else:
                             self._contest_recovered = None
+                        self._expire_timer_history(time.monotonic())
                         state = msg["state"] or {}
                         log = msg.get("log")
                         label = log[:256] if isinstance(log, str) else "contest feed"
@@ -943,8 +976,11 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         with self.lock:
             heard = [l for l in self.lamps.values() if l.hello and time.time() - l.hello_seen < 30]
             on = [l.name() for l in heard if l.hello.get("diag")]
-        m.add_command(label="CQ WW recovery status…", command=self._show_recovery_history)
-        m.add_command(label="Restart master lamp for CQ WW recovery…", command=self._restart_for_recovery)
+            masters = self._masters(time.time())
+            legacy = len(masters) == 1 and self._legacy_timer_master(masters[0])
+        m.add_command(label="Contest timer status and history…", command=self._show_recovery_history)
+        if legacy:
+            m.add_command(label="Restart legacy master for timer recovery…", command=self._restart_for_recovery)
         m.add_command(label="Diagnostics ON on all lamps  (now on: {} of {})".format(len(on), len(heard)),
                       command=lambda: self._diagnostics_all(True))
         m.add_command(label="Diagnostics OFF on all lamps", command=lambda: self._diagnostics_all(False))
@@ -1057,9 +1093,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
     def _make_snapshot(self):
         now = time.time()
         with self.lock:
-            if getattr(self, "_timer_expiry", 0) and time.monotonic() >= self._timer_expiry:
-                self._timer_transition("Timer feed expired; waiting for next packet")
-                self._timer_expiry = 0
+            self._expire_timer_history(time.monotonic())
             heard_keys = {l.stats_key() for l in self.lamps.values()
                           if now - l.hello_seen <= SILENT_AFTER}
             for node_id in [
@@ -1118,7 +1152,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         notes = []
         recovered = getattr(self, "_contest_recovered", None)
         if recovered and len(masters) == 1 and masters[0].id == recovered[0] and time.monotonic() < recovered[1]:
-            notes.append("CQ WW · master is relaying status from the transaction log")
+            notes.append("Master is relaying contest timer status from the transaction log")
         for err in (self.error, self.web_error):
             if err:
                 notes.append("⚠ " + err)

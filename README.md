@@ -78,7 +78,7 @@ a rounded lamp.)*
    127.0.0.1:12060 127.0.0.1:12062
    ```
 
-   For CQ WW band status also enable **Application Info** and add
+   For contest status also enable **Application Info** and add
    `127.0.0.1:12062` to that line. Keep existing destinations.
 
    ![N1MM Configurer – Broadcast Data with the Radio line sending to 12060 and 12062](docs/n1mm-broadcast-data.png)
@@ -709,7 +709,7 @@ PC, kept by updates.
 
 ### BAND VIOLATION (from N1MM_timer)
 
-PingPong calculates [CQ WW band status and warnings](#cq-ww-cw-and-ssb-band-status-on-the-lamp)
+PingPong calculates [CQ WW band status and warnings](#contest-activity-and-cq-ww-band-status-on-the-lamp)
 inside the master lamp. For stations using the optional legacy N1MM_timer feed,
 PingPong also displays that feed on the lamps, in the Overview and on its web page.
 
@@ -1214,15 +1214,21 @@ pingpong_stats.json – Overview's statistics (function keys, activity)
 pingpong_events.csv – Overview's contest event log
 ```
 
-### CQ WW CW and SSB band status on the lamp
+### Contest activity and CQ WW band status on the lamp
 
 PingPong calculates the status inside the master lamp and shares it with the
 other lamps. On each PC that can become master, enable **Application Info** in
-N1MM Logger+ → Config → Broadcast Data and add `127.0.0.1:12062`. Application Info identifies the database and contest number. During the official
-CQ WW weekend, a v1.123 master can also verify the active log automatically.
-It remembers the verified log across quiet restarts and rebuilds timers from
-weekend QSOs, including for logs created before the weekend. Overview can
-be closed. Its recovery status dialog shows recent timer feed transitions in UTC. The master reads the synchronized local N1MM database read-only.
+N1MM Logger+ → Config → Broadcast Data and add `127.0.0.1:12062`. Application Info identifies the database and contest number. The master reads the synchronized N1MM database read-only. When Application Info is
+missing it uses the newest transaction file, verifies the contest instance and checks its
+latest QSO. This works for any N1MM contest, including multi-day logs. A newly
+discovered instance needs a QSO within the past 30 minutes. When the newest file
+points to a different previously unconfirmed log, a new contact or explicit
+Application Info confirms the switch. Overview can be closed.
+
+**Options → Display → Show time since my last QSO** shows local station activity.
+During the official CQ WW CW/SSB weekend, the master also derives the applicable
+RUN/MULT or TX1/TX2 restrictions from weekend contacts, including logs prepared earlier.
+**Overview → Settings → Contest timer status and history…** shows timer feed transitions in UTC.
 For databases outside the usual Documents folder, set `database_folder` in
 the `[contest]` section of the master lamp's INI file. Use that setting
 to select the correct folder if both Documents and OneDrive contain a matching
@@ -1230,19 +1236,8 @@ log. PingPong checks the contest name and number. If valid local Radio packets
 stop for 30 seconds, lamps show “N1MM feed unavailable” until reception resumes.
 A QSO dated more than two seconds ahead of the master produces a clock warning.
 
-**Overview-only recovery during a live contest.** Run the Overview recovery
-build on the master PC, beside its existing v1.122 lamp. Close only Overview,
-replace its executable in its current folder beside `pingpong.ini`, and reopen it.
-Keep Overview open. **Settings → CQ WW recovery status…** shows the selected log
-or the reason recovery is waiting.
-When Application Info is missing, Overview checks the newest file by write time
-in N1MM’s `Databases/TransactionLogFiles` folder. It matches the database,
-contest number, CQ WW mode and start date before calculating status. A tie
-or a newest file outside the current CQ WW contest stops recovery. Overview
-uses the master lamp’s existing local band-alert input (default UDP 46071)
-and its configured `[contest] database_folder`. The lamp distributes the result
-to all stations. Its own N1MM selection takes priority. The Overview footer
-confirms when the master is relaying recovered status.
+When the master still runs v1.122, Overview on the master PC can supply its
+legacy CQ WW recovery feed. After upgrading the master, it handles recovery itself.
 
 Every lamp shows both logged signals on the lamp's **lower corners**, like the
 name and frequency at the top: RUN (Multi-Single) or TX1 (Multi-Two) bottom
@@ -1277,12 +1272,12 @@ phone clocks synchronized so screens share the same expiry. Band warnings are
 silent and appear separately from TX and F12 indications.
 
 For an optional local warning before logging in Multi-Single, select the radio’s
-**CQ WW Multi-Single role** under **Options → Display**. If that radio tunes to
+**RUN/MULT assignment** under **Options → Display**. If that radio tunes to
 another band during its signal’s hold, its lamp shows amber until it tunes back
 or the hold expires. Assignments last for the current PingPong session. The
 network-wide warnings use the logged signal and work with both radios unassigned.
 
-Options → Display → **Show time since my last CQ WW QSO** adds the age of
+Options → Display → **Show time since my last QSO** adds the age of
 the latest logged contact on this PC. This is the only row for single-operator
 entries, overlays, Multi-Multi, Multi-Distributed and checklogs. A missing
 role/category or an expired snapshot shows “Timer data unavailable”. The display is advisory.

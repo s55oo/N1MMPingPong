@@ -148,7 +148,7 @@ class OverviewRecoveryTests(unittest.TestCase):
             trn.unlink()
         self.assertEqual(restarted.read(None, True, later)["signals"]["RUN"]["band"], "40")
         self.assertEqual(restarted.read(None, True, log.utc("2026-11-30"))["category"], "unknown")
-        self.assertIsNone(restarted.read(("other.s3db", "2", "OTHER"), True, later))
+        self.assertEqual(restarted.read(("other.s3db", "2", "OTHER"), True, later)["category"], "unknown")
         self.assertEqual(log.MasterLog(self.root, cache).read(None, True, later)["category"], "unknown")
 
     def test_master_rejects_stale_unconfirmed_or_conflicting_instance(self):
@@ -162,7 +162,37 @@ class OverviewRecoveryTests(unittest.TestCase):
             db.execute("INSERT INTO DXLOG VALUES(2,'2026-11-28 12:02','other',7,7025,1,'RUN')")
         db.close()
         self.assertEqual(master.read(None, True, self.now)["reason"], "conflicting_log")
-        self.assertIsNone(master.saved)
+        self.assertEqual(master.saved, ["switched", self.now])
+
+    def test_generic_multi_day_contest_recovery_and_appinfo(self):
+        self.trn.rename(self.folder / self.trn.name.replace("CQWWCW", "AR QRP").replace("11-28", "11-20"))
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE ContestInstance SET ContestName='AR QRP', StartDate='2026-11-20'")
+            db.execute("INSERT INTO DXLOG VALUES(38,'2026-11-21 12:01','old',0,0,0,'OTHER')")
+        db.close()
+        cache = self.root / "session.json"
+        master = log.MasterLog(self.root, cache)
+        self.addCleanup(master.reader.close)
+        state = master.read(None, True, self.now)
+        self.assertEqual(state, {"category": "activity", "signals": {}, "last": {
+            "RUN": log.utc("2026-11-28 12:01"), "OTHER": log.utc("2026-11-21 12:01")}})
+        self.assertEqual(master.read((str(self.db), "38", "AR QRP"), True, self.now), state)
+        restarted = log.MasterLog(self.root, cache)
+        self.addCleanup(restarted.reader.close)
+        self.assertEqual(restarted.read(None, True, self.now+3600), state)
+
+    def test_restart_with_newer_appinfo_than_transaction_file(self):
+        import shutil
+        other = self.root / "other.s3db"
+        shutil.copy(self.db, other)
+        cache = self.root / "session.json"
+        master = log.MasterLog(self.root, cache)
+        self.addCleanup(master.reader.close)
+        self.assertEqual(master.read(None, True, self.now)["category"], "M2")
+        self.assertEqual(master.read((str(other), "38", "CQWWCW"), True, self.now)["category"], "M2")
+        restarted = log.MasterLog(self.root, cache)
+        self.addCleanup(restarted.reader.close)
+        self.assertEqual(restarted.read(None, True, self.now+2)["reason"], "unverified_log")
 
     def test_legacy_filename_requires_unique_local_database(self):
         import shutil
