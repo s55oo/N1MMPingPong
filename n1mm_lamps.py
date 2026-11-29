@@ -1281,10 +1281,11 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         warns = [w for w in (self._master_warn, self._port_warning()) if w]
         warns += self._password_warnings(time.time())
         if warns:
-            self._station_details(
-                "  ·  ".join("⚠ " + w for w in warns) + "  ·  " + self.info.cget("text"),
-                fg=UI_WARN,
-            )
+            lines = ["⚠ " + warning for warning in warns]
+            detail = self.info.cget("text")
+            if detail:
+                lines.append(detail)
+            self.info.configure(text="  ·  ".join(lines), fg=UI_WARN)
         elif self.info.cget("fg") != self._info_fg:
             self.info.configure(fg=self._info_fg)
         self._layout_info()

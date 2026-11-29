@@ -219,6 +219,33 @@ class LampRelayTest(unittest.TestCase):
             lamp._station_details("INB1 · update it", "F12 ignored  ·  ")
             self.assertEqual(lamp.info.cget("text"), "F12 ignored")
 
+    def test_display_refresh_with_warning_and_hovered_details(self):
+        from unittest.mock import Mock
+        from n1mm_lamps import DisplayApp, UI_WARN
+
+        lamp = DisplayApp.__new__(DisplayApp)
+        values = {"text": "", "fg": "normal"}
+        lamp.info = Mock()
+        lamp.info.configure.side_effect = values.update
+        lamp.info.cget.side_effect = values.__getitem__
+        lamp._info_fg = "normal"
+        lamp._compact = False
+        lamp._phone_tail = Mock()
+        lamp._sync_compact = Mock()
+        lamp._port_warning = Mock(return_value="")
+        lamp._password_warnings = Mock(return_value=[])
+        for hover in (False, True):
+            lamp._details_hovered = hover
+            lamp._master_warn = "two masters"
+            lamp._station_details("INB2")
+            lamp._update_tail()
+            self.assertEqual(values["fg"], UI_WARN)
+            self.assertEqual(values["text"], "⚠ two masters" + ("  ·  INB2" if hover else ""))
+            lamp._master_warn = ""
+            lamp._station_details("INB2")
+            lamp._update_tail()
+            self.assertEqual(values, {"fg": "normal", "text": "INB2" if hover else ""})
+
     def test_red_banner_stays_visible_in_manually_resized_lamp(self):
         import tkinter as tk
         from pingpong_lamp_band import BandAlertMixin
