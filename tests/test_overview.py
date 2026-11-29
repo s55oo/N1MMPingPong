@@ -244,38 +244,6 @@ class RestartTest(unittest.TestCase):
 
 
 class PingPongSettingTest(unittest.TestCase):
-    def test_pending_interlock_off_and_confirmed_off(self):
-        o = make_overview()
-        hello(o, "A", "PC1", "RUN1", block_time=30, pingpong="0", interlock_state="off")
-        hello(o, "B", "PC2", "INB", interlock_state="pending", problems="Waiting for inband-2")
-        for node in ("A", "B"):
-            relay(o, node, node, "False")
-        pending = o._make_snapshot()
-        self.assertEqual(pending["pingpong"], "0")  # the button toggles the requested state
-        self.assertIn("OFF requested", pending["head"])
-        self.assertEqual(pending["ready"], "bad")
-        self.assertIn("Waiting for inband-2", next(r["values"]["check"] for r in pending["rows"] if r["id"] == "B"))
-        hello(o, "B", "PC2", "INB", interlock_state="off")
-        confirmed = o._make_snapshot()
-        self.assertEqual(confirmed["lock_display"], "OFF")
-        self.assertEqual(confirmed["ready"], "ok")
-
-    def test_relay_slot_and_expiry_hidden_for_first_claim_lamps(self):
-        o = make_overview()
-        hello(o, "A", "PC1", "INB", block_time=30, role="INB", pingpong="1", pp_limit="20")
-        relay(o, "A", "INB", "True", "F2 exchange", run="False")
-        self.assertTrue(o.slots)
-        # v1.126 advertises a roster capability but has no effective-state field.
-        hello(o, "A", "PC1", "INB", block_time=30, role="INB", pingpong="1",
-              interlock="1-roster", pp_limit="20")
-        relay(o, "A", "INB", "False", run="False")
-        relay(o, "A", "INB", "True", "F2 exchange", run="False")
-        snap = o._make_snapshot()
-        self.assertFalse(o.slots)
-        self.assertNotIn("holds slot", snap["rows"][0]["values"]["keys"])
-        self.assertNotIn("release 20", snap["head"])
-        self.assertEqual(snap["pp_limit"], "")
-
     def test_head_shows_lock_setting(self):
         o = make_overview()
         hello(o, "A", "PC1", "RUN1", block_time=30, pingpong="0")

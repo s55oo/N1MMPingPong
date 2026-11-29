@@ -530,18 +530,16 @@ def n1mm_ini_path():
 def read_n1mm_master(path):
     """True/False from [NetworkStatus] IsNetworkMaster; None if no file."""
     try:
-        with open(path, "rb") as stream:
-            raw = stream.read()
-        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
-        section = ""
-        for line in raw.decode(encoding, errors="replace").splitlines():
-            line = line.strip()
-            if line.startswith("[") and line.endswith("]"):
-                section = line[1:-1].strip().lower()
-            elif section == "networkstatus" and "=" in line:
-                key, _, value = line.partition("=")
-                if key.strip().lower() == "isnetworkmaster":
-                    return value.strip().lower() == "true"
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            section = ""
+            for line in fh:
+                line = line.strip()
+                if line.startswith("[") and line.endswith("]"):
+                    section = line[1:-1].strip().lower()
+                elif section == "networkstatus" and "=" in line:
+                    key, _, value = line.partition("=")
+                    if key.strip().lower() == "isnetworkmaster":
+                        return value.strip().lower() == "true"
     except OSError:
         return None
     return False

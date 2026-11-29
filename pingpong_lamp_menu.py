@@ -82,18 +82,14 @@ class OptionsMixin:
 
         # Ping-pong lock and F12 call times: set on the master, shown elsewhere.
         pp_menu = tk.Menu(menu, tearoff=0)
-        effective, reason = self._interlock_report()
         if self._i_am_master:
             var = tk.BooleanVar(value=self.pp_enabled)
             pp_menu.add_checkbutton(
                 label="Ping-pong lock (RUN first, inband stations take turns) – for all PCs",
                 variable=var, command=lambda: self._set_pingpong(bool(var.get())),
             )
-            if effective:
-                pp_menu.add_command(label="A different INB needs a same-band RUN transmission", state=tk.DISABLED)
-            else:
-                pp_menu.add_command(label="Ping-pong release time…  ({})".format(self._pp_limit_text()),
-                                    command=self._choose_pp_limit)
+            pp_menu.add_command(label="Ping-pong release time…  ({})".format(self._pp_limit_text()),
+                                command=self._choose_pp_limit)
             pp_menu.add_separator()
             pp_menu.add_command(
                 label="F12 call time, S&P…  ({:g} s, holds S&P stations)".format(self.block_limit),
@@ -105,22 +101,15 @@ class OptionsMixin:
             label = "Ping-pong and F12 times  (for all PCs)"
         else:
             for text in (
-                ("Master requested " + ("ON" if self.pp_enabled else "OFF") if effective
-                 else "Ping-pong lock: {}".format("ON" if self.pp_enabled else "OFF")),
-                ("A different INB needs a same-band RUN transmission" if getattr(self, "claim_lock", None)
-                 else "Ping-pong release time: {}".format(self._pp_limit_text())),
+                "Ping-pong lock: {}".format("ON" if self.pp_enabled
+                                            else "OFF – everybody may transmit"),
+                "Ping-pong release time: {}".format(self._pp_limit_text()),
                 "F12 call time: S&P {:g} s, Run {:g} s".format(self.block_limit,
                                                                self.block_limit_run),
                 "(set on the master, {})".format(master),
             ):
                 pp_menu.add_command(label=text, state=tk.DISABLED)
             label = "Ping-pong and F12 times  (from master {})".format(master)
-        if effective:
-            pp_menu.add_command(label="Interlock on this PC: " + effective.upper(), state=tk.DISABLED)
-            if reason:
-                pp_menu.add_command(label=reason, state=tk.DISABLED)
-            if self.claim_lock.missing_hosts():
-                pp_menu.add_command(label="Retire missing station PCs…", command=self._retire_interlock_pcs)
         pp_menu.add_separator()
         pp_menu.add_command(
             label="My ping-pong role: {}  (from N1MM: Run = RUN, S&P = INB)".format(
@@ -626,22 +615,6 @@ class OptionsMixin:
             self._block_active = False
         self.settings.set("f12_call", call)
         self.settings.set("block_keys", block)
-
-    def _retire_interlock_pcs(self):
-        with self.lock:
-            missing = self.claim_lock.missing_hosts()
-        if not missing or not messagebox.askyesno(
-                "Retire missing station PCs",
-                "Retire these PCs from the interlock?\n\n" + ", ".join(sorted(missing)) +
-                "\n\nConfirm only after these PCs are powered down or their lamps are stopped "
-                "and their transmitters are out of service. A disconnected PC can still hold "
-                "permission. The remaining lamps will require a fresh RUN.", parent=self.root):
-            return
-        try:
-            with self.lock:
-                self.claim_lock.retire(missing)
-        except (OSError, ValueError) as exc:
-            messagebox.showerror("Interlock membership", str(exc), parent=self.root)
 
     def _set_pingpong(self, on):
         """Master only: ping-pong lock on/off for every lamp."""

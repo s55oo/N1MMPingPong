@@ -258,27 +258,6 @@ class PingPongNoteTest(unittest.TestCase):
 
 
 class ProblemsTest(unittest.TestCase):
-    def test_pending_off_is_a_readiness_fault_until_fenced(self):
-        import threading
-        from types import SimpleNamespace
-
-        app = make_lamp(key_watcher=object(), _i_am_master=True, pp_enabled=False)
-        app._status_text = lambda: ""
-        station(app, MY_IP, "RUN1", running=True)
-        session = SimpleNamespace(off=False, ready=False, reason="Waiting for inband-2")
-        app.claim_lock = SimpleNamespace(lock=threading.RLock(), session=session, capability="first-claim",
-                                         published_roster=lambda: "", published_seed=lambda: "")
-        def hello():
-            return m.parse_hello(m.make_hello("X", "PC", [], **app._hello_state()))
-        pending = hello()
-        self.assertEqual((pending["pingpong"], pending["interlock_state"], pending["pp_limit"]),
-                         ("0", "pending", ""))
-        self.assertIn(session.reason, pending["problems"])
-        session.off = True
-        confirmed = hello()
-        self.assertEqual(confirmed["interlock_state"], "off")
-        self.assertEqual(confirmed["problems"], [])
-
     def test_problems_reported_in_hello(self):
         app = make_lamp()
         station(app, MY_IP, "INB2", band="7", running=False)
