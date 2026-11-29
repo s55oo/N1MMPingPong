@@ -517,7 +517,7 @@ class LogReader:
             return self.state
         except sqlite3.OperationalError as exc:
             if same_log and (getattr(exc, "sqlite_errorcode", 0) & 255) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                if self.state and self.warnings.packet() and now - self.last_read <= FLASH_SECONDS:
+                if operating_start is None and self.state and self.warnings.packet() and now - self.last_read <= FLASH_SECONDS:
                     return self.state
                 return unknown()
             self.close()
@@ -540,7 +540,12 @@ class MasterLog:
             try:
                 value = json.loads(cache.read_text(encoding="utf-8"))
                 if isinstance(value, list):
-                    self.saved = value
+                    if len(value) == 2 and value[0] == "switched" and type(value[1]) is int:
+                        self.saved = value
+                    elif (len(value) == 6 and all(isinstance(value[i], str) for i in (0, 2, 3))
+                          and all(type(value[i]) is int for i in (1, 4, 5))
+                          and 0 <= value[4] < 253402300800 and cqww(value[3])):
+                        self.saved = value
             except (OSError, ValueError):
                 pass
 
@@ -569,9 +574,6 @@ class MasterLog:
                 # identity, contest instance and UTC weekend must still match.
                 saved = self.saved
                 if (not saved or len(saved) != 6 or
-                        not all(isinstance(saved[i], str) for i in (0, 2, 3)) or
-                        not isinstance(saved[4], int) or not isinstance(saved[5], int) or
-                        not 0 <= saved[4] < 253402300800 or
                         not saved[5] <= now < saved[5] + 48 * 3600 or
                         Path(saved[0]).parent not in {r.resolve() for r in roots}):
                     self.external_allowed = not saved
@@ -621,7 +623,7 @@ class MasterLog:
         if date and self.saved != identity and now - self.reader.evidence["latest"] > 1800:
             self.detail += " (waiting for a recent QSO to verify this log)"
             return unknown("stale_log")
-        if self.reader.evidence["latest"] is not None:
+        if self.reader.evidence["latest"] is not None and identity[4] is not None:
             self.remember(identity)
         return state
 

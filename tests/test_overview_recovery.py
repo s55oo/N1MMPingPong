@@ -124,6 +124,7 @@ class OverviewRecoveryTests(unittest.TestCase):
         with sqlite3.connect(self.db) as db:
             db.execute("UPDATE ContestInstance SET StartDate='2026-11-07', TransmitterCategory='ONE'")
             db.execute("INSERT INTO DXLOG VALUES(38,'2026-11-07 12:00','practice',7,7025,1,'RUN')")
+        db.close()
         cache = self.root / "session.json"
         selected = str(self.db), "38", "CQWWCW"
         cold = log.MasterLog(self.root, cache)
@@ -140,6 +141,7 @@ class OverviewRecoveryTests(unittest.TestCase):
         self.assertEqual(restarted.read(None, False, later)["reason"], "radio_offline")
         with sqlite3.connect(self.db) as db:
             db.execute("INSERT INTO DXLOG VALUES(38,'2026-11-28 13:04:00','live',7,7025,1,'RUN')")
+        db.close()
         self.assertEqual(restarted.read(selected, True, later)["signals"]["RUN"],
                          {"band": "40", "until": log.utc("2026-11-28 13:14")})
         for trn in self.folder.iterdir():
@@ -158,6 +160,7 @@ class OverviewRecoveryTests(unittest.TestCase):
         self.assertEqual(master.read(None, True, self.now)["category"], "M2")
         with sqlite3.connect(self.db) as db:
             db.execute("INSERT INTO DXLOG VALUES(2,'2026-11-28 12:02','other',7,7025,1,'RUN')")
+        db.close()
         self.assertEqual(master.read(None, True, self.now)["reason"], "conflicting_log")
         self.assertIsNone(master.saved)
 
