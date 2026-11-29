@@ -107,6 +107,10 @@ class BandClient:
     def cancel_pending(self):
         self.pending = None
 
+    def deny(self, claim):
+        if self.pending and self.pending[0] == claim:
+            self.cancel_pending()
+
     def grant(self, claim, now, eligible):
         """Return ('send', key) once, 'duplicate', or a terminal 'unused'."""
         if self.owner == claim:

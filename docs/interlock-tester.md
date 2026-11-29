@@ -20,3 +20,11 @@ The tester creates two independent headless lamp instances. It feeds generated R
 The default command prints findings and exits successfully when its control checks pass. Add `--strict` to return status 1 if a key can pass in violation of the safety property. Schedule counts are not an estimate of live failure rates.
 
 The enumeration is exhaustive within the described event model. It does not emulate a real Windows hook, physical PTT, N1MM's own transmit interlock, or arbitrary-length packet streams. An admitted key means the software allowed the attempt, not proof that RF was emitted. To correlate an actual incident, compare both INBs' diagnostics for the same time, band, RUN and slot holder.
+
+## First-claim review branch
+
+Run `python tools/check_interlock_network.py --asymmetric` for the proposed ownership protocol. It tests all 10,000 pairs of integer RTTs from 1 through 100 ms, independently splitting each station's round trip 10/90, 50/50 or 90/10 between its request and reply. Keypresses are simultaneous or separated to put their claims one microsecond before, exactly at, or one microsecond after the other claim's arrival. Equal arrivals are processed in both possible orders. A separate fault matrix drops or duplicates requests and replies and delivers grants immediately before, exactly at, and after a 250 ms test deadline. Each case checks the winning identity, original key suppression, replay count and simulated latency.
+
+These are client-to-master RTTs. A ping between two non-master PCs does not determine either PC's RTT to the master. CPU time, Windows scheduling and N1MM processing add latency beyond the network model. A collision here means two application datagrams competing for the same turn, or a datagram lost in transit. The test does not simulate Ethernet signalling.
+
+Run `python tools/check_first_claim.py` to exercise repeat transmissions during a change of owner, including duplicate and reordered RUN witnesses, revocations and acknowledgements. These two commands exercise the proposed code on the review branch. The original `test_interlock.py` exercises the released observational lock.
