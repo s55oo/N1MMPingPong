@@ -77,7 +77,7 @@ def _winapi():
         ]
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         user32.GetAsyncKeyState.restype = ctypes.c_short
-        _api = (ctypes, wintypes, user32, kernel32, {})
+        _api = (ctypes, wintypes, user32, kernel32)
     return _api
 
 
@@ -141,14 +141,12 @@ def foreground_window():
 
 def foreground_exe():
     """Lower-case file name of the program owning the active window."""
-    ctypes, wintypes, user32, kernel32, cache = _winapi()
+    ctypes, wintypes, user32, kernel32 = _winapi()
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return ""
     pid = wintypes.DWORD()
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    if pid.value in cache:
-        return cache[pid.value]
     handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid.value)
     if not handle:
         return ""
@@ -158,9 +156,6 @@ def foreground_exe():
         name = ""
         if kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
             name = os.path.basename(buf.value).lower()
-        if len(cache) > 200:
-            cache.clear()
-        cache[pid.value] = name
         return name
     finally:
         kernel32.CloseHandle(handle)
@@ -177,13 +172,15 @@ class KeyWatcher:
     def __init__(
         self, on_press, vk=VK_F12, only_exe=N1MM_EXE,
         should_block=None, on_blocked=None, on_event=None, on_urgent=None,
-        on_priority=None, intercept_send=None, on_cancel_send=None,
+        on_priority=None, intercept_send=None, on_cancel_send=None, on_hook_lost=None, intercept_urgent=None,
     ):
         self.on_press = on_press
         self.on_event = on_event or (lambda text: None)
         self.should_block = should_block
         self.intercept_send = intercept_send
+        self.intercept_urgent = intercept_urgent
         self.on_cancel_send = on_cancel_send
+        self.on_hook_lost = on_hook_lost
         self._held_send = set()
         self.on_blocked = on_blocked
         self.on_urgent = on_urgent  # Shift+F2 / Shift+F4: urgent call(key name)
@@ -196,8 +193,28 @@ class KeyWatcher:
         self._thread = None
         self._thread_id = 0
         self._ready = threading.Event()
+        self._installed = threading.Event()
+        self._closing = threading.Event()
         self._down = False
         self._proc = None
+
+    @property
+    def healthy(self):
+        return bool(self._installed.is_set() and self._thread and self._thread.is_alive()
+                    and not self._closing.is_set())
+
+    def _thread_main(self):
+        try:
+            self._run()
+        except Exception as error:
+            self.error = str(error)
+        finally:
+            was_installed = self._installed.is_set()
+            self._installed.clear()
+            self._thread_id = 0
+            if was_installed and not self._closing.is_set() and self.on_hook_lost:
+                self.on_hook_lost()
+            self._ready.set()
 
     def start(self):
         """Install the hook; returns True on success (else see .error)."""
@@ -205,17 +222,19 @@ class KeyWatcher:
             self.error = "only available on Windows"
             return False
         self._ready.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread = threading.Thread(target=self._thread_main, daemon=True)
         self._thread.start()
-        self._ready.wait(3.0)
-        return self.error is None and self._thread_id != 0
+        if not self._ready.wait(3.0):
+            self.error = "keyboard hook installation timed out"
+            self.stop()
+        return self.healthy
 
     def stop(self):
+        self._closing.set()
         if self._thread_id:
             import ctypes
 
             ctypes.WinDLL("user32").PostThreadMessageW(self._thread_id, WM_QUIT, 0, 0)
-            self._thread_id = 0
 
     def decide(self, vk, flags, wparam, foreground=None, shift=None, ctrl=None):
         """What to do with one key event: "block", "press" or None.
@@ -234,20 +253,20 @@ class KeyWatcher:
             # matching up even if focus, eligibility or ownership has changed.
             if wparam in (WM_KEYUP, WM_SYSKEYUP):
                 self._held_send.discard(vk)
+                self._u_down.discard(vk)
+            return "block"
+        if vk in self._p_down:
+            if wparam in (WM_KEYUP, WM_SYSKEYUP):
+                self._p_down.discard(vk)
             return "block"
         if vk in URGENT_KEYS and self.on_priority is not None and not (flags & LLKHF_ALTDOWN):
             # Ctrl+F2 / Ctrl+F4: priority call. N1MM does not get Ctrl+F4;
             # the lamp sends a plain F4 itself once the others have stopped.
-            if (vk in self._p_down or (down and (ctrl or ctrl_down)())) and \
-                    (not self.only_exe or fg() == self.only_exe):
-                if down:
-                    if vk not in self._p_down:
-                        self._p_down.add(vk)  # ignore auto-repeat
-                        self.on_priority(URGENT_KEYS[vk])
-                    return "block"
-                if wparam in (WM_KEYUP, WM_SYSKEYUP):
-                    self._p_down.discard(vk)
-                    return "block"
+            if down and (ctrl or ctrl_down)() and (not self.only_exe or fg() == self.only_exe):
+                self._p_down.add(vk)
+                self.on_priority(URGENT_KEYS[vk])
+                return "block"
+        announce_urgent = False
         if vk in URGENT_KEYS and self.on_urgent is not None and not (flags & LLKHF_ALTDOWN):
             # Shift+F2 / Shift+F4 start PingPong's urgent call. The key is
             # only watched: N1MM still gets it and fires F2/F4 at the same
@@ -256,7 +275,10 @@ class KeyWatcher:
                 if vk not in self._u_down and (shift or shift_down)():
                     self._u_down.add(vk)  # ignore auto-repeat
                     if not self.only_exe or fg() == self.only_exe:
-                        self.on_urgent(URGENT_KEYS[vk])
+                        if self.intercept_send is None:
+                            self.on_urgent(URGENT_KEYS[vk])
+                        else:
+                            announce_urgent = True
             elif wparam in (WM_KEYUP, WM_SYSKEYUP):
                 self._u_down.discard(vk)
         blocked = None
@@ -278,9 +300,16 @@ class KeyWatcher:
             return "block"
         if (self.intercept_send is not None and vk in KEY_NAMES and down
                 and not (flags & LLKHF_ALTDOWN) and (not self.only_exe or fg() == self.only_exe)):
-            if self.intercept_send(vk):
+            if announce_urgent and self.intercept_urgent:
+                held = self.intercept_urgent(vk, self.on_urgent)
+                announce_urgent = False
+            else:
+                held = self.intercept_send(vk)
+            if held:
                 self._held_send.add(vk)
                 return "block"
+        if announce_urgent:
+            self.on_urgent(URGENT_KEYS[vk])
         if vk == self.vk:
             if down:
                 if not self._down:  # ignore auto-repeat
@@ -360,27 +389,38 @@ class KeyWatcher:
         def install():
             return user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._proc, module, 0)
 
+        user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
+        user32.SetTimer.restype = ctypes.c_size_t
+        user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
         hook = install()
         if not hook:
             self.error = "keyboard hook failed (error {})".format(ctypes.get_last_error())
-            self._ready.set()
             return
-        self._thread_id = kernel32.GetCurrentThreadId()
-        self._ready.set()
-        self.on_event("keyboard watcher installed")
-        # Windows silently drops a low-level hook that once answers too
-        # slowly, and a hook installed later by another program sees keys
-        # first. Re-installing every REHOOK_MS fixes both.
-        user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, ctypes.c_void_p]
-        user32.SetTimer(None, 0, REHOOK_MS, None)
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == WM_TIMER:
-                fresh = install()
-                if fresh:
-                    user32.UnhookWindowsHookEx(hook)
-                    hook = fresh
-                continue
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-        user32.UnhookWindowsHookEx(hook)
+        timer = 0
+        try:
+            # Renew the hook periodically because Windows may silently drop a slow hook.
+            timer = user32.SetTimer(None, 0, REHOOK_MS, None)
+            if not timer:
+                self.error = "keyboard hook renewal timer failed (error {})".format(ctypes.get_last_error())
+                return
+            self._thread_id = kernel32.GetCurrentThreadId()
+            self._installed.set()
+            self._ready.set()
+            self.on_event("keyboard watcher installed")
+            msg = wintypes.MSG()
+            while not self._closing.is_set() and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                if msg.message == WM_TIMER and msg.wParam == timer:
+                    fresh = install()
+                    if fresh:
+                        user32.UnhookWindowsHookEx(hook)
+                        hook = fresh
+                    else:
+                        self.error = "keyboard hook renewal failed"
+                        break
+                    continue
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            user32.UnhookWindowsHookEx(hook)
+            if timer:
+                user32.KillTimer(None, timer)

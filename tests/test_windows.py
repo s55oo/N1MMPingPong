@@ -56,6 +56,19 @@ class FirewallTest(unittest.TestCase):
 
 @unittest.skipUnless(WINDOWS, "Windows only")
 class SendKeyTest(unittest.TestCase):
+    def test_native_keyboard_hook_installs_and_stops(self):
+        import pingpong_keys as keys
+
+        watcher = keys.KeyWatcher(lambda: None, only_exe="pingpong-test-unused.exe")
+        try:
+            self.assertTrue(watcher.start(), watcher.error)
+            self.assertTrue(watcher.healthy)
+        finally:
+            watcher.stop()
+            watcher._thread.join(3)
+        self.assertFalse(watcher._thread.is_alive())
+        self.assertFalse(watcher.healthy)
+
     def test_press_key_structures(self):
         import pingpong_keys as keys
 

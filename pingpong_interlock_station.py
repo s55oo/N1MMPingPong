@@ -46,13 +46,10 @@ class StationBand:
     def invalidate_key(self):
         self.client.cancel_pending()
 
-    def local_edge(self, role, transmitting, *, captioned=True):
+    def local_edge(self, role, transmitting, *, radio_nr="1", captioned=True):
         """Only fresh locally verified radio transitions may enter here."""
         if role == "INB":
-            self.client.radio_edge(transmitting)
-            if transmitting and not captioned:
-                # An echo from a shared radio cannot prove this holder keyed.
-                self.client.tx_seen = False
+            self.client.radio_edge(transmitting, radio_nr, captioned)
         idle = self.client.marker()
         if idle:
             self.emit("idle", "*", idle)

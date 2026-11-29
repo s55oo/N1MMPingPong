@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 from helpers import make_lamp, peer
 from test_so2r import radio
@@ -18,28 +18,9 @@ from pingpong_lamp_interlock import LampInterlock
 class LampLAN:
     """Delays are directional and measured in integer microseconds."""
     def __init__(self, stack, participants="mabr"):
-        self.now = 0
-        self.heap = []
-        self.serial = itertools.count()
-        self.stations = {}
-        self.sender = None
-        self.keys = []
-        self.focus = 42
-        self.legs = {}
-        self.copies = lambda frame, target: (0,)
-        self.ip = {h: f"10.0.0.{i}" for i, h in enumerate(participants, 1)}
-        folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
-        for h in self.ip:
-            (folder / h).mkdir()
-        for clock in ("time.time", "time.monotonic"):
-            stack.enter_context(patch(clock, lambda: 100 + self.now / 1_000_000))
-        for fn in ("ctrl_down", "shift_down", "alt_down"):
-            stack.enter_context(patch.object(keys, fn, return_value=False))
-        stack.enter_context(patch.object(keys, "foreground_window", lambda: self.focus))
-        stack.enter_context(patch.object(keys, "n1mm_active", return_value=True))
-        stack.enter_context(patch.object(keys, "press_key", self.replay))
+        self.prepare(stack, participants)
         for node in self.ip:
-            path = folder / node / "pingpong.ini"
+            path = self.folder / node / "pingpong.ini"
             app = make_lamp(node_id=node, settings=SimpleNamespace(path=path), relay_on=False,
                             local={"127.0.0.1", self.ip[node]}, local_nets={self.ip[node]})
             self.stations[node] = app
@@ -56,6 +37,29 @@ class LampLAN:
             self.radio(node, False)
         self.tick()
         self.until(500_000)
+
+    def prepare(self, stack, participants):
+        self.now = 0
+        self.heap = []
+        self.serial = itertools.count()
+        self.stations = {}
+        self.sender = None
+        self.keys = []
+        self.focus = 42
+        self.legs = {}
+        self.copies = lambda frame, target: (0,)
+        self.ip = {h: f"10.0.0.{i}" for i, h in enumerate(participants, 1)}
+        self.folder = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        for h in self.ip:
+            (self.folder / h).mkdir()
+        for clock in ("time.time", "time.monotonic"):
+            stack.enter_context(patch(clock, lambda: 100 + self.now / 1_000_000))
+        for fn in ("ctrl_down", "shift_down", "alt_down"):
+            stack.enter_context(patch.object(keys, fn, return_value=False))
+        stack.enter_context(patch.object(keys.KeyWatcher, "healthy", new_callable=PropertyMock, return_value=True))
+        stack.enter_context(patch.object(keys, "foreground_window", lambda: self.focus))
+        stack.enter_context(patch.object(keys, "n1mm_active", return_value=True))
+        stack.enter_context(patch.object(keys, "press_key", self.replay))
 
     def radio(self, node, tx, *, run=None, src="127.0.0.1", relayed=False, **kwargs):
         data = radio(tx=tx, run=node in "rm" if run is None else run, **kwargs)

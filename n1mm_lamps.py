@@ -275,7 +275,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self.pp_enabled = self.settings.get_text("network", "pingpong", "yes") != "no"
         self.pp_limit = clamp_pp(self.settings.get_text("network", "pp_limit", "{:g}".format(PP_LIMIT)))
         roster = self.settings.get_text("interlock", "stations", "").strip()
-        self.claim_lock = LampInterlock(self, [h.strip().casefold() for h in roster.split(",")]) if roster else None
+        seeds = [h.strip().casefold() for h in roster.split(",") if h.strip()]
+        self.claim_lock = LampInterlock(self, seeds, automatic=True)
         self._slots = {}  # band -> [holder station ip, time of its last TX start]
         self._pp_locked = False
         self._pp_holder = None
@@ -295,6 +296,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self._restore_window()
         self.root.bind("<Configure>", self._on_root_configure, add="+")
         self.stop = threading.Event()
+        if keys.supported():
+            self._maintain_keyboard()
         if self.claim_lock:
             self.claim_lock.start(self.stop)
         self._band_init()
@@ -336,9 +339,6 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             threading.Thread(target=self._phone_address_loop, daemon=True).start()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(120, self._update)
-        if keys.supported():
-            # Always: the ping-pong lock may need it whenever N1MM is in S&P.
-            self.root.after(500, self._keys_toggled)
         if upd.is_frozen():
             upd.cleanup_leftovers(upd.exe_path())
             if self.var_check.get():
@@ -1402,27 +1402,39 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             self._last_radio_xml = stable
         self._test_write("      XML: " + flat)
 
-    def _start_keys(self):
+    def _maintain_keyboard(self):
+        if self.stop.is_set():
+            return
+        self._start_keys(notify=False)
+        self.root.after(3000, self._maintain_keyboard)
+
+    def _start_keys(self, notify=True):
         if self.key_watcher is not None:
-            return True
+            if self.key_watcher.healthy:
+                return True
+            if self.claim_lock:
+                self.claim_lock.hook_lost()
+            self.key_watcher.stop()
+            self.key_watcher = None
         watcher = keys.KeyWatcher(
             self._f12_pressed,
             should_block=self._keys_to_block,
             intercept_send=self.claim_lock.intercept if self.claim_lock else None,
+            intercept_urgent=self.claim_lock.intercept_urgent if self.claim_lock else None,
             on_cancel_send=self.claim_lock.cancel_press if self.claim_lock else None,
+            on_hook_lost=self.claim_lock.hook_lost if self.claim_lock else None,
             on_blocked=self._key_blocked,
             on_event=self._key_event,
             on_urgent=self._urgent_pressed,
             on_priority=self._priority_pressed,
         )
         if not watcher.start():
-            messagebox.showerror(
-                "PingPong",
-                "F12 call is not available:\n{}".format(watcher.error),
-                parent=self.root,
-            )
+            if notify:
+                messagebox.showerror("PingPong", "Keyboard watcher unavailable: {}".format(watcher.error),
+                                     parent=self.root)
             return False
         self.key_watcher = watcher
+        self.hello_now.set()
         return True
 
     def _key_event(self, text):

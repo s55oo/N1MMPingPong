@@ -460,6 +460,8 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                 lamp = self._lamp(info["id"])
                 lamp.hello = info
                 lamp.hello_seen = now
+                if info.get("interlock_state") or info.get("interlock"):
+                    self.slots.clear()  # Relay observations cannot prove first-claim ownership.
                 if info.get("local_n1mm"):
                     lamp.local_radio_seen = now
                 lamp.src = src
@@ -731,7 +733,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         """Same slot rule as the lamps: RUN frees the band, the first INB
         after that holds the slot until RUN transmits again."""
         key = lamp.key()
-        if not key:
+        if not key or self._first_claim_group(now):
             return
         band = key[0]
         role = ({True: "RUN", False: "INB"}.get(lamp.running)
@@ -744,6 +746,10 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                 self.slots[band] = [lamp.id, now]
             elif slot[0] == lamp.id:
                 slot[1] = now
+
+    def _first_claim_group(self, now):
+        return any((l.hello.get("interlock_state") or l.hello.get("interlock"))
+                   and now - l.hello_seen <= GONE_AFTER for l in self.lamps.values())
 
     # ------------------------------------------------------------ web page
 
@@ -1104,6 +1110,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             lamps = list(self.lamps.values())
             masters = self._masters(now)
             live_all = [l for l in lamps if now - l.hello_seen <= GONE_AFTER]
+            first_claim = self._first_claim_group(now)
             target = self._target_version(live_all)
             rows = [self._row(lamp, now, masters, target) for lamp in lamps]
             waiting = [l for l in lamps if l.stats_key() not in self.operating]
@@ -1112,6 +1119,8 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         rows.sort(key=lambda r: r["sort"])
         live = [l for l in lamps if now - l.hello_seen <= GONE_AFTER]
         warn = False
+        lock_display = ""
+        pending = False
         pp_state = ""  # ping-pong lock as the master reports it ("1", "0", "")
         if len(masters) == 1:
             m = masters[0]
@@ -1120,7 +1129,14 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                 m.hello.get("block_time_run", 0) or 5)
             pp_set = m.hello.get("pingpong", "")
             pp_state = pp_set
-            if pp_set:
+            if pp_set and first_claim:
+                wanted = "on" if pp_set == "1" else "off"
+                pending = any(l.hello.get("interlock_state") != wanted for l in live_all)
+                lock_display = (wanted.upper() + " requested · awaiting confirmation"
+                                if pending else wanted.upper())
+                head += "  ·  ping-pong lock: " + lock_display
+                warn = pending
+            elif pp_set:
                 head += "  ·  ping-pong lock: " + ("ON" if pp_set == "1" else "OFF")
                 limit = m.hello.get("pp_limit", "")
                 if pp_set == "1" and limit != "":
@@ -1146,6 +1162,8 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             if bad:
                 ready = "bad"
                 head = "✖ NOT READY ({} of {})  ·  ".format(len(bad), len(waiting)) + head
+            elif pending:
+                ready = "bad"
             else:
                 ready = "ok"
                 head = "✔ READY  ·  " + head
@@ -1181,8 +1199,9 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
             "head": head, "warn": warn, "ready": ready, "rows": rows, "notes": notes,
             "alarm": alarm,
             "pingpong": pp_state,
+            "lock_display": lock_display,
             "master_name": masters[0].name() if len(masters) == 1 else "",
-            "pp_limit": "{:g}".format(self._pp_limit()) if pp_state else "",
+            "pp_limit": "{:g}".format(self._pp_limit()) if pp_state and not first_claim else "",
             "versions": {"target": target, "old": sum(
                 1 for l in live_all
                 if version_key(l.hello.get("version", "")) < version_key(target))},
@@ -1254,6 +1273,10 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         if time.time() - self._pp_sent > 3:  # after a click, wait for the master's answer
             text, bg = {"1": ("Ping-pong lock: ON", "#3fb950"),
                         "0": ("Ping-pong lock: OFF", "#d0d0d0")}.get(pp_state, ("Ping-pong lock: ?", "#d0d0d0"))
+            if snap.get("lock_display"):
+                text = "Ping-pong lock: " + snap["lock_display"]
+                if snap["lock_display"] not in ("OFF", "ON"):
+                    bg = "#f0c44d"
             if self.pp_button.cget("text") != text:
                 self.pp_button.configure(text=text, bg=bg, activebackground=bg)
         self.head.configure(text=snap["head"], fg=(

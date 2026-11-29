@@ -227,7 +227,7 @@ class RulesMixin:
     def on_hello(self, src, info):
         if info["id"] == self.node_id:
             # Our own broadcast came back: src is certainly one of our IPs.
-            if src not in self.local:
+            if info.get("interlock_domain", True) and src not in self.local:
                 self.self_seen.add(src)
                 self.local = self.local_nets | self.self_seen | LOOPBACK
             return
@@ -236,6 +236,7 @@ class RulesMixin:
             peer = Peer(info["id"])
             self.peers[info["id"]] = peer
         peer.host = info["host"] or src
+        peer.interlock_domain = info.get("interlock_domain", True)
         peer.alias = (info.get("alias") or "")[:MAX_ALIAS]
         peer.role = info.get("role", "") if info.get("role") in SENT_ROLES else ""
         nm = info.get("n1mm_master", "")
@@ -253,6 +254,8 @@ class RulesMixin:
         peer.urgent_time = info.get("urgent_time", 0.0)
         peer.urgent_priority = info.get("urgent_priority", False)
         peer.interlock = info.get("interlock", "")
+        peer.interlock_roster = info.get("interlock_roster", "")
+        peer.interlock_seed = info.get("interlock_seed", "")
         peer.version = info["version"]
         peer.ips = set(info["ips"]) | {src}
         # Same PC only if the hello came from one of our own addresses or
@@ -278,7 +281,8 @@ class RulesMixin:
                     )
                 )
         peer.last_seen = time.time()
-        self._priority_heard(peer, time.time())
+        if peer.interlock_domain:
+            self._priority_heard(peer, time.time())
 
     def _status_text(self):
         """Short state report sent to the other lamps (for diagnosis)."""
@@ -316,11 +320,29 @@ class RulesMixin:
             + (" (LOCKED)" if self._pp_locked else ""),
         ])
 
+    def _interlock_report(self):
+        """Local admission state and any readiness fault for operators."""
+        strict = getattr(self, "claim_lock", None)
+        if not strict:
+            return "", ""
+        with strict.lock:
+            session = strict.session
+            if session and session.off:
+                return "off", ""
+            if session and session.ready:
+                return "on", "" if strict.context else "Waiting for local N1MM RadioInfo"
+            reason = (session.reason if session else "") or strict.notice()
+            return "pending", reason or "Waiting for interlock confirmation"
+
     @locked
     def _hello_state(self):
+        interlock = self._interlock_report()
         return {
             "local_n1mm": self._local_n1mm_active(),
             "interlock": self.claim_lock.capability if getattr(self, "claim_lock", None) else "",
+            "interlock_roster": self.claim_lock.published_roster() if getattr(self, "claim_lock", None) else "",
+            "interlock_seed": self.claim_lock.published_seed() if getattr(self, "claim_lock", None) else "",
+            "interlock_state": interlock[0],
             "color": self.my_color,
             "color_time": self.my_color_time,
             "alert": self.alert_on,
@@ -336,8 +358,8 @@ class RulesMixin:
             "alert_run": self.alert_on and self.alert_run,
             "block_time_run": self.block_limit_run if self._i_am_master else 0.0,
             "pingpong": ("1" if self.pp_enabled else "0") if self._i_am_master else "",
-            "pp_limit": "{:g}".format(self.pp_limit) if self._i_am_master else "",
-            "problems": "|".join(self._problems(time.time())),
+            "pp_limit": "{:g}".format(self.pp_limit) if self._i_am_master and not interlock[0] else "",
+            "problems": "|".join(self._problems(time.time(), interlock)),
             "urgent": self.urgent_on,
             "urgent_band": self.urgent_key[0],
             "urgent_mode": self.urgent_key[1],
@@ -397,7 +419,7 @@ class RulesMixin:
         cands = [me] + [
             (p, p.n1mm_master, p.started or now, (p.host or "").lower())
             for p in self._fresh_peers(now)
-            if not getattr(p, "same_pc", False)
+            if not getattr(p, "same_pc", False) and getattr(p, "interlock_domain", True)
         ]
         masters = [c for c in cands if c[1] is True]
         pool = masters or cands
@@ -453,7 +475,8 @@ class RulesMixin:
         """
         me = self.my_alias or socket.gethostname()
         peers = [
-            p for p in self._fresh_peers(now) if not getattr(p, "same_pc", False)
+            p for p in self._fresh_peers(now)
+            if not getattr(p, "same_pc", False) and getattr(p, "interlock_domain", True)
         ]
         acting = ([me] if self._i_am_master else []) + [
             self.peer_name(p) for p in peers if p.block_time
@@ -538,7 +561,11 @@ class RulesMixin:
                 return peer.alias
         return st.label
 
-    def _urgent_pressed(self, fkey="F4"):
+    def _shortcut_radio(self):
+        strict = getattr(self, "claim_lock", None)
+        return strict.shortcut_radio() if strict else self._local_station()
+
+    def _urgent_pressed(self, fkey="F4", radio=None):
         """Keyboard thread: Shift+F2 / Shift+F4 in N1MM start an urgent call.
 
         It lasts while N1MM transmits the F2/F4 message N1MM fires at the same
@@ -546,11 +573,12 @@ class RulesMixin:
         """
         if not self.f12_on:
             return
-        mine = self._local_station()
+        mine = radio if radio is not None else self._shortcut_radio()
         if mine is None or not mine.key:
             self._key_event("Shift+{} ignored - this PC's band/mode unknown".format(fkey))
             return
         self.urgent_on = True
+        self.urgent_priority = False
         self.urgent_fkey = fkey
         self.urgent_key = (mine.key[0], mine.key[1])
         self._urgent_tx_seen = False
@@ -570,45 +598,62 @@ class RulesMixin:
         Ctrl+F4 itself never reaches N1MM). Flashes like Shift+F2/F4."""
         if not self.f12_on:
             return
-        mine = self._local_station()
-        if mine is None or not mine.key:
-            self._key_event("Ctrl+{} ignored - this PC's band/mode unknown".format(fkey))
-            return
+        strict = getattr(self, "claim_lock", None)
+        ticket = None
+        if strict:
+            ticket = strict.begin_priority({"F2": keys.VK_F2, "F4": keys.VK_F4}[fkey])
+            if ticket is None:
+                return
+            group, nr = ticket.group, int(ticket.context[0])
+        else:
+            mine = self._local_station()
+            if mine is None or not mine.key:
+                self._key_event("Ctrl+{} ignored - this PC's band/mode unknown".format(fkey))
+                return
+            group, nr = mine.key[:2], getattr(mine, "radio_nr", None)
         self.urgent_on = True
         self.urgent_priority = True
         self.urgent_fkey = fkey
-        self.urgent_key = (mine.key[0], mine.key[1])
+        self.urgent_key = group
         self._urgent_tx_seen = False
-        self._urgent_radio = getattr(mine, "radio_nr", None)
+        self._urgent_radio = nr
         self.urgent_time = time.time()
         self.hello_now.set()  # the others stop at once
         self._key_event("Ctrl+{} priority call ({} {})".format(fkey, *self.urgent_key))
-        threading.Thread(target=self._send_priority_key, args=(fkey, self.urgent_time),
+        threading.Thread(target=self._send_priority_key, args=(fkey, self.urgent_time, ticket),
                          daemon=True).start()
 
-    def _send_priority_key(self, fkey, started):
+    def _send_priority_key(self, fkey, started, ticket=None):
         """After PRIORITY_DELAY (and once Ctrl is let go): F2/F4 into N1MM."""
         vk = {"F2": keys.VK_F2, "F4": keys.VK_F4}[fkey]
         deadline = started + 1.5
         time.sleep(PRIORITY_DELAY)
         while keys.ctrl_down() and time.time() < deadline:
             time.sleep(0.05)
-        if not keys.n1mm_active():
-            self._key_event("priority call: N1MM is not the active window - {} not sent".format(fkey))
-            return
         strict = getattr(self, "claim_lock", None)
-        if strict and strict.intercept(vk):
-            return
-        keys.press_key(vk, release_ctrl=keys.ctrl_down())
+        if strict:
+            if started != self.urgent_time:
+                return
+            if not ticket or not strict.send_priority(vk, ticket):
+                if started == self.urgent_time:
+                    self.urgent_on = self.urgent_priority = False
+                    self.hello_now.set()
+                self._key_event("priority call cancelled before key delivery")
+                return
+        else:
+            if not keys.n1mm_active():
+                self._key_event("priority call: N1MM is not the active window - {} not sent".format(fkey))
+                return
+            keys.press_key(vk, release_ctrl=keys.ctrl_down())
         self._key_event("priority call: {} sent to N1MM".format(fkey))
 
     def _priority_heard(self, peer, now):
         """A priority call from another PC on my band and mode: if I am
         transmitting, Esc stops it (once per call); my send keys are held."""
         if not getattr(peer, "urgent_priority", False) or not peer.urgent \
-                or getattr(peer, "same_pc", False):
+                or getattr(peer, "same_pc", False) or not getattr(peer, "interlock_domain", True):
             return
-        mine = self._local_station()
+        mine = self._shortcut_radio()
         if mine is None or not mine.key or (peer.urgent_band, peer.urgent_mode) != tuple(mine.key[:2]):
             return
         done = self.__dict__.setdefault("_priority_done", set())
@@ -617,6 +662,9 @@ class RulesMixin:
             return
         done.add(call)
         self._priority_block = True
+        strict = getattr(self, "claim_lock", None)
+        if strict:
+            strict.cancel_press()
         if mine.tx:
             if keys.n1mm_active():
                 keys.press_key(keys.VK_ESCAPE)
@@ -630,13 +678,13 @@ class RulesMixin:
 
     def _priority_active(self, now):
         """Another PC's priority call on my band and mode is still on."""
-        mine = self._local_station()
+        mine = self._shortcut_radio()
         if mine is None or not mine.key:
             return False
         return any(
             getattr(p, "urgent_priority", False) and p.urgent
             and (p.urgent_band, p.urgent_mode) == tuple(mine.key[:2])
-            and not getattr(p, "same_pc", False)
+            and not getattr(p, "same_pc", False) and getattr(p, "interlock_domain", True)
             and now - self._call_seen.get(("urgent", p.id, p.urgent_time), now) < PRIORITY_HOLD
             for p in self._fresh_peers(now)
         )
@@ -676,7 +724,7 @@ class RulesMixin:
     def _incoming_urgent(self, now):
         """Urgent calls (Shift+F2/F4) from other PCs on this PC's band and
         mode - Run or S&P, every station is called."""
-        mine = self._local_station()
+        mine = self._shortcut_radio()
         if mine is None or not mine.key:
             return []
         band, mode = mine.key[0], mine.key[1]
@@ -685,7 +733,7 @@ class RulesMixin:
             if getattr(p, "urgent", False)
             and p.urgent_band == band
             and p.urgent_mode == mode
-            and not getattr(p, "same_pc", False)
+            and not getattr(p, "same_pc", False) and getattr(p, "interlock_domain", True)
             and ("urgent", p.id, p.urgent_time) not in self.silenced
             and self._urgent_seen(p, now)
         ]
@@ -787,7 +835,7 @@ class RulesMixin:
             return "no RUN on {} MHz – lock off".format(band)
         return ""
 
-    def _problems(self, now):
+    def _problems(self, now, interlock=None):
         """What is wrong on this PC - sent to the Overview (Check column)."""
         out = []
         port = self._port_warning()
@@ -804,6 +852,11 @@ class RulesMixin:
         note = self._pingpong_note(now)
         if note:
             out.append(note.replace(" – lock off", ""))
+        state, reason = interlock if interlock is not None else self._interlock_report()
+        if reason:
+            out.append(reason)
+        elif state and state != ("on" if self.pp_enabled else "off"):
+            out.append("Waiting for the requested interlock setting")
         return out
 
     def _radio_stations(self, now):

@@ -1,40 +1,74 @@
-"""Desktop integration for the opt-in first-claim interlock review build."""
+"""Desktop integration for the first-claim keyboard interlock."""
+from typing import NamedTuple
 from queue import Empty, Full, Queue
 from pathlib import Path
+import os
 import socket
 import threading
 import time
 from xml.etree import ElementTree
 
 import pingpong_keys as keys
-from pingpong_common import BANDS, band_of, locked
+from pingpong_common import BANDS, HELLO_INTERVAL, band_of, group_of, locked
+from pingpong_enrollment import Enrollment
 from pingpong_interlock_session import PromiseFile, StationSession
 from pingpong_net import send_relay
 
 
+class ShortcutRadio(NamedTuple):
+    radio_nr: int
+    key: tuple
+    tx: bool
+
+
+class PriorityTicket(NamedTuple):
+    context: tuple
+    permission: object
+    generation: int
+    window: int
+    group: tuple
+
+
 class LampInterlock:
-    def __init__(self, app, hosts, *, host=None, send=None):
+    def __init__(self, app, hosts=(), *, host=None, send=None, automatic=False, state_dir=None):
         self.app = app
         self.host = (host or socket.gethostname()).casefold()
         self.lock = threading.RLock()
         self.queue = Queue(maxsize=256)
         self.selected = None
-        self.run_until = 0
         self.session = None
         self.error = ""
         self.context = None
         self.direct = {}
         self.bands = frozenset(band for _, _, band in BANDS)
+        self.enrollment = None
+        self.discovery_after = time.monotonic() + 2 * HELLO_INTERVAL
         self.focus = None
         self.cancel_generation = 0
         self.press_generation = 0
+        self.priority_ticket = None
         self.busy_until = 0
         try:
-            self.session = StationSession(app.node_id, self.host, hosts,
-                                         PromiseFile(Path(app.settings.path).with_name("interlock-ballot.json")),
-                                         send or self.enqueue)
+            legacy = PromiseFile(Path(app.settings.path).with_name("interlock-ballot.json"))
+            promises = legacy
+            if automatic:
+                if state_dir is None:
+                    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "state")
+                    state_dir = base / "N1MMPingPong" / StationSession.digest(self.host)
+                self.enrollment = Enrollment(state_dir / "membership.json", self.host, hosts)
+                promises = PromiseFile(state_dir / "ballot.json", self.enrollment)
+                if self.enrollment.record is None and promises.path.exists():
+                    raise ValueError("missing previously used membership")
+            self.session = StationSession(app.node_id, self.host, hosts, promises, send or self.enqueue)
+            if automatic and self.session.voter.promised is None:
+                # Carry the previous ballot floor into the first successful vote.
+                # A failed read must leave the hook disarmed across retries/restarts.
+                self.session.voter.promised = legacy.load()
+            if self.enrollment and self.enrollment.record:
+                self.session.adopt(self.enrollment.record)
         except (OSError, TypeError, ValueError, RecursionError):
-            self.error = "Unreadable interlock ballot; station locked"
+            self.session = None
+            self.error = "Cannot read saved interlock membership or ballot; station locked"
 
     def enqueue(self, frame):
         try:
@@ -54,7 +88,7 @@ class LampInterlock:
 
     @property
     def capability(self):
-        if self.session and self.app.key_watcher is not None:
+        if self.session and self.app.key_watcher is not None and self.app.key_watcher.healthy:
             return self.session.capability
         return ""
 
@@ -63,14 +97,80 @@ class LampInterlock:
             return
         app = self.app
         peers = {self.host: (app.node_id, self.capability)}
+        masters = {self.host} if app.n1mm_master is True else set()
+        publications = {}
+        seeds = set()
         reason = ""
         for peer in app._fresh_peers(time.time()):
+            if not getattr(peer, "interlock_domain", True):
+                continue
             host = peer.host.casefold()
             if host in peers:
                 reason = "Duplicate interlock host; waiting for membership"
             peers[host] = peer.id, getattr(peer, "interlock", "")
+            publications[host] = getattr(peer, "interlock_roster", "")
+            if getattr(peer, "interlock_seed", "") and not publications[host]:
+                seeds.update(peer.interlock_seed.split(","))
+            if peer.n1mm_master is True:
+                masters.add(host)
         leader = app.node_id if app._i_am_master else getattr(app._master_peer, "id", None)
+        if self.enrollment and not reason:
+            reason = self.sync_enrollment(peers, masters, publications, seeds)
+        if not self.capability:
+            reason = "Local Windows keyboard hook unavailable; retrying"
+        if self.enrollment:
+            peers[self.host] = app.node_id, self.capability
+        if not reason:
+            missing = self.session.roster - peers.keys()
+            outdated = sorted(h for h, (_, cap) in peers.items() if not cap.startswith("2-"))
+            if missing:
+                reason = "Waiting for missing lamps: " + ", ".join(sorted(missing))
+            elif outdated:
+                reason = "Waiting for compatible lamps with a running keyboard hook: " + ", ".join(outdated)
         self.session.configure(peers, leader, reason, app.pp_enabled)
+
+    def sync_enrollment(self, peers, masters, publications, seeds):
+        enrollment = self.enrollment
+        if not enrollment.record and time.monotonic() < self.discovery_after:
+            return "Discovering interlock lamps"
+        try:
+            reason = enrollment.update(frozenset(peers), masters, publications, seeds)
+            if not reason:
+                previous = self.session.capability
+                self.session.adopt(enrollment.record)
+                if self.session.capability != previous:
+                    self.app.hello_now.set()
+            return reason
+        except (OSError, ValueError, TypeError, RecursionError):
+            return "Cannot read or save interlock membership; station locked"
+
+    def published_roster(self):
+        record = self.enrollment and self.enrollment.record
+        return record.encode() if record else ""
+
+    def published_seed(self):
+        if self.enrollment and not self.enrollment.record:
+            return ",".join(sorted(self.enrollment.seed))
+        return ""
+
+    def live_hosts(self):
+        return {self.host} | {p.host.casefold() for p in self.app._fresh_peers(time.time())
+                              if getattr(p, "interlock_domain", True)}
+
+    @locked
+    def missing_hosts(self):
+        record = self.enrollment and self.enrollment.record
+        if record and record.anchor == self.host:
+            return record.hosts - self.live_hosts()
+        return frozenset()
+
+    @locked
+    def retire(self, missing):
+        if not self.session or not self.enrollment:
+            raise ValueError("Retirement requires the enrollment master")
+        self.enrollment.retire(missing, self.live_hosts())
+        self.session.adopt(self.enrollment.record)
+        self.app.hello_now.set()
 
     def local_context(self):
         direct = self.direct.get(self.selected)
@@ -91,6 +191,7 @@ class LampInterlock:
         self.cancel_generation += 1
 
     def cancel_keys(self):
+        self.priority_ticket = None
         if self.session:
             for ep in self.session.bands.values():
                 ep.invalidate_key()
@@ -114,14 +215,18 @@ class LampInterlock:
         value = (nr, band, running == "true") if (
             nr in ("1", "2") and band and running in ("true", "false") and tx in ("true", "false")) else None
         previous = self.direct.get(nr)
-        self.direct[nr] = value, now, tx
+        group = group_of(freq, root.findtext("Mode")) if value else None
+        radio = ShortcutRadio(int(nr), group, tx == "true") if group else None
+        self.direct[nr] = value, now, tx, radio
         # A split keyboard/active-radio selection is ambiguous until N1MM
         # confirms where a send key would transmit.
-        self.selected = None if active and focus and active != focus else focus or active or (
+        selected = None if active and focus and active != focus else focus or active or (
             nr if len(self.direct) == 1 else None)
+        # A focus announcement on the other radio cannot refresh an old
+        # RUN/S&P value. Wait for the newly selected radio's own report.
+        if selected != self.selected:
+            self.selected = selected if selected == nr else None
         self.invalidate_context()
-        selected = self.direct.get(self.selected)
-        self.run_until = selected[1] + self.app.stale if self.context and self.context[2] else 0
         if (not value or not self.session or not previous or now - previous[1] > self.app.stale
                 or previous[0] != value or previous[2] == tx):
             return
@@ -131,7 +236,7 @@ class LampInterlock:
             # caption. Only a newly captioned local RUN start can transfer a slot.
             role = "RUN" if value[2] else "INB"
             captioned = bool((root.findtext("FunctionKeyCaption") or "").strip())
-            ep.local_edge(role, tx == "true", captioned=captioned)
+            ep.local_edge(role, tx == "true", radio_nr=nr, captioned=captioned)
 
     @locked
     def waiting(self):
@@ -145,10 +250,7 @@ class LampInterlock:
     def intercept(self, vk):
         # Never stall the Windows low-level hook behind DB, UI or network work.
         if not self.lock.acquire(blocking=False):
-            now = time.monotonic()
-            if self.session and self.session.off or now < self.run_until:
-                return False
-            self.busy_until = now + 1
+            self.busy_until = time.monotonic() + 1
             return True
         try:
             if self.session and self.session.off:
@@ -173,11 +275,89 @@ class LampInterlock:
         finally:
             self.lock.release()
 
+    @locked
+    def hook_lost(self):
+        self.cancel_keys()
+        if self.session:
+            self.session.configure({}, None, "Waiting for Windows keyboard hook")
+        self.app.hello_now.set()
+
+    def shortcut_radio(self, nr=None):
+        # Each tuple is replaced atomically when a direct RadioInfo arrives.
+        direct = self.direct.get(self.selected if nr is None else str(nr))
+        if direct and time.monotonic() - direct[1] <= self.app.stale:
+            return direct[3]
+        return None
+
+    def intercept_urgent(self, vk, announce):
+        if not self.lock.acquire(blocking=False):
+            self.busy_until = time.monotonic() + 1
+            return True
+        try:
+            if self.intercept(vk):
+                return True
+            radio = self.shortcut_radio()
+            if radio:
+                announce(keys.URGENT_KEYS[vk], radio)
+            return False
+        finally:
+            self.lock.release()
+
+    def priority_state(self):
+        """State that must still agree when the delayed priority key is sent."""
+        context = self.invalidate_context()
+        radio = self.shortcut_radio()
+        if not context or not radio:
+            return None
+        if self.session and self.session.off:
+            permission = ("off", self.session.ballot)
+        elif context[2]:
+            permission = ("run",)
+        elif self.session and self.session.ready:
+            owner = self.session.endpoint(context[1]).client.owner
+            if not owner:
+                return None
+            permission = owner
+        else:
+            return None
+        return PriorityTicket(context, permission, self.cancel_generation, keys.foreground_window(), radio.key)
+
+    def begin_priority(self, vk):
+        # A priority announcement can stop other stations. Require permission
+        # before that side effect and reserve the holder's activity generation.
+        if not self.lock.acquire(blocking=False):
+            self.busy_until = time.monotonic() + 1
+            return None
+        try:
+            state = self.priority_state()
+            if not state or not state.window or self.app._priority_block or self.app._block_active:
+                return None
+            if self.intercept(vk):
+                return None
+            self.priority_ticket = state
+            return state
+        finally:
+            self.lock.release()
+
+    @locked
+    def send_priority(self, vk, ticket):
+        if ticket is not self.priority_ticket:
+            return False
+        self.priority_ticket = None
+        if (self.priority_state() != ticket or self.app._priority_block or self.app._block_active
+                or not keys.n1mm_active() or keys.shift_down() or keys.alt_down()):
+            return False
+        # Keep the state lock through SendInput so disarm cannot acknowledge
+        # while the owner is still about to deliver the key.
+        if self.intercept(vk):
+            return False
+        return keys.press_key(vk, release_ctrl=keys.ctrl_down())
+
     def acceptable_sender(self, ip, node):
         if node == self.app.node_id:
             return ip in self.app.local
         peer = self.app.peers.get(node)
-        return peer is not None and ip in peer.ips
+        return peer is not None and getattr(peer, "interlock_domain", True) and ip in peer.ips
 
     @locked
     def receive(self, ip, msg):
@@ -188,6 +368,8 @@ class LampInterlock:
         if msg.band == "*":
             try:
                 self.session.receive_control(msg)
+                if self.error == "Cannot save interlock ballot; station locked" and self.session.voter.active:
+                    self.error = ""
             except OSError:
                 self.error = "Cannot save interlock ballot; station locked"
         elif msg.band in self.bands:
@@ -204,7 +386,7 @@ class LampInterlock:
 
     def replay(self, vk):
         if not keys.press_key(vk):
-            self.error = "Windows did not confirm the key send; waiting for RUN"
+            self.error = "Windows did not confirm the key send; retry on the holder"
         self.focus = None
 
     @locked
@@ -214,6 +396,8 @@ class LampInterlock:
             self.invalidate_context()
             if self.focus and (self.press_generation != self.cancel_generation or self.focus != keys.foreground_window()):
                 self.cancel_keys()
+            if self.priority_ticket and self.priority_ticket != self.priority_state():
+                self.priority_ticket = None
             self.session.tick(time.monotonic())
 
     @locked

@@ -83,14 +83,16 @@ class BandClient:
         self.request = 0
         self.pending = self.owner = self.last_ack = None
         self.activity = 0
-        self.tx_seen = self.idle = False
+        self.tx_radio = None
+        self.idle = False
 
     def advance(self, turn):
         if turn.session != self.turn.session or turn.number <= self.turn.number:
             return
         self.turn = turn
         self.pending = self.owner = self.last_ack = None
-        self.idle = self.tx_seen = False
+        self.tx_radio = None
+        self.idle = False
 
     def press(self, key, deadline):
         """Return ('pass', None), ('claim', Claim), or ('block', None)."""
@@ -129,16 +131,18 @@ class BandClient:
 
     def _new_activity(self):
         self.activity += 1
-        self.idle = self.tx_seen = False
+        self.tx_radio = None
+        self.idle = False
 
-    def radio_edge(self, tx):
+    def radio_edge(self, tx, radio_nr="1", captioned=True):
         if self.owner:
             if tx:
                 self.activity += 1
-                self.tx_seen = True
+                # Uncaptioned TX from a shared radio may be a CAT echo.
+                self.tx_radio = radio_nr if captioned else None
                 self.idle = False
-            elif self.tx_seen:
-                self.tx_seen = False
+            elif radio_nr == self.tx_radio:
+                self.tx_radio = None
                 self.idle = True
 
     def marker(self):

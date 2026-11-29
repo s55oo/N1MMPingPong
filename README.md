@@ -24,8 +24,8 @@ On top of that the lamps talk to each other, so operators can:
 - send an **urgent call** with **Shift+F2** or **Shift+F4**: every station on the same
   band and mode flashes fast, Run or S&P, while your F2/F4 message is sent;
 - use the **ping-pong lock**: RUN and inband stations (INB) on one band
-  take turns, like with an interlock box – the role comes from N1MM
-  (Run = RUN, S&P = INB), the lock is switched on/off on the master;
+  follow N1MM’s Run/S&P roles. A different INB needs a same-band RUN
+  transmission before it can take over. The master controls the lock;
 - see every station also when N1MM only sends to `127.0.0.1` or the PCs
   are only connected over a VPN such as ZeroTier – each lamp **passes its
   own N1MM's data on** to the other lamps;
@@ -165,7 +165,7 @@ My name…  /  My color…
 Display ▸              Compact mode (Shift+F) · lamp size · night mode
 Calls and keys ▸       F12 call on (also Shift/Ctrl+F2/F4) · block my F-keys · sound
 Ping-pong and F12 times ▸
-                       on the master: ping-pong lock, release time,
+                       on the master: ping-pong lock,
                        F12 call time S&P / Run (for all PCs);
                        elsewhere: the master's values, greyed · my role
 Phone lamp QR code…
@@ -285,7 +285,8 @@ stations, and every other lamp uses its list.
   (`Documents\N1MM Logger+\N1MM Logger.ini`) every few seconds. Switch the
   master in N1MM's Network Status window and PingPong follows.
 - If no N1MM reports a master (N1MM not networked), the **lamp started
-  first** is master.
+  first** is master for lamp administration. Initial interlock enrollment
+  requires a uniquely identified N1MM network master.
 - Colors are **sticky**: a station keeps its color while it is there,
   also when the master changes.
 - The **title bar** shows the lamp's N1MM port before the version: the
@@ -345,7 +346,7 @@ For when everybody on the band must look **now**.
 
 - Works on PCs with **F12 call** turned on in Options.
 - Press **Shift+F2 or Shift+F4 while N1MM is the active window** → urgent call **on**.
-  N1MM still gets the key and fires **F2 or F4 at the same time**, as usual.
+  The shortcut announces the urgent call when the send is allowed.
 - **Every** other PingPong PC on the **same band and mode**, Run or S&P,
   **flashes fast**: the lamp and its border swap between your color and
   white, and it shows **your name and the F2/F4 message**, e.g. `RUN1 · QRL?`
@@ -359,9 +360,7 @@ For when everybody on the band must look **now**.
 - Your own lamp's border flashes fast meanwhile.
 - Pressing **Shift+F2** or **Shift+F4** again starts a new urgent call with that message.
 - A **click on a flashing lamp** silences it on that PC.
-- It does **not** block any keys. While your own F-keys are blocked (F12
-  call or ping-pong lock), the urgent call still goes out, but N1MM
-  doesn't get F2/F4.
+- While a call or the interlock is holding your F-keys, wait for permission before using the urgent shortcut.
 
 ### Priority call (Ctrl+F2 / Ctrl+F4)
 
@@ -369,7 +368,7 @@ The strongest call: **your F2/F4 goes out alone** on your band and mode.
 
 - Press **Ctrl+F2** or **Ctrl+F4** in N1MM. N1MM does not get the Ctrl key
   combination – PingPong takes it.
-- Every station on the **same band and mode** that is **transmitting**
+- Once the shortcut is admitted, every station on the **same band and mode** that is **transmitting**
   gets an **Esc** in N1MM from its own lamp: its CW, voice or RTTY
   message stops at once. Their **F1–F11, Enter and Insert are held**
   until your message has been sent (Esc and F12 always work).
@@ -398,7 +397,7 @@ per PC, off by default).
   stopped, the line under it `RUN1 calls (F12) · 14 MHz · 15 s left ·
   F-keys blocked`, and lamp and border **swap colors** back and forth.
 - **Esc**, Enter, letters, F12 and Alt combinations always work;
-  Shift+F2 / Shift+F4 still start an urgent call.
+  a held send key also holds its urgent shortcut.
 - A **Run call** also blocks Run stations – tick this option on the Run
   PCs too if they should be stopped.
 - The block ends when the caller presses F12 again, when you click the
@@ -417,66 +416,26 @@ per PC, off by default).
 
 ### Ping-pong lock
 
-The [offline interlock tester](docs/interlock-tester.md) replays two S&P stations competing for the same RUN gap, including delayed, lost and reordered TX reports.
+On each band, an INB can transmit repeatedly. Before a **different INB** can transmit, **any RUN** on that band must transmit. For example, `INB1 → INB1 → RUN2 → INB2` is allowed. N1MM supplies each station's role from its Run/S&P setting. The rule covers all modes on the band.
 
-For the "ping-pong mode" of a multi-op station: one **RUN** station and
-inband stations (**INB1**, **INB2** …) on the same band take turns – RUN
-transmits, and in RUN's listening gap one inband station transmits. The
-lock does in software what an interlock box does for this rule. N1MM
-still prevents two real transmissions at the same time; PingPong adds the
-alternation.
+**Upgrade and start.** In Overview on the master PC, accept **Update Overview** and use **Update all lamps…** when the stations are idle. Bring every participating lamp to v1.127 or newer. For initial enrollment, exactly one PC must be the network master in N1MM's Network Status window. Each N1MM must send **RadioInfo** to its local lamp, normally at `127.0.0.1:12062`. PingPong discovers the lamps, saves their Windows computer names and adds new participants automatically. No station list needs to be entered.
 
-**The role always comes from N1MM** on each PC – **Run = RUN,
-S&P = INB** – and changes the moment the operator switches mode in N1MM.
-Nothing to set; **Options ▾ → Ping-pong and F12 times** only shows the current role.
+**Turn the lock on or off** in Overview on the master PC, or in the master's lamp under **Options ▾ → Ping-pong and F12 times → Ping-pong lock**. The default is ON. Overview reports **PENDING** until the lamps agree on the new state. A missing PC, an older lamp or an unavailable keyboard hook can keep the change pending. Check the named station in Overview or the lamp menu. On a mixed-version network, each older lamp still uses its own keyboard behavior.
 
-**On or off for everybody – on the master:** **Options ▾ → Ping-pong and F12 times → Ping-pong lock
-(RUN first, inband stations take turns) – for all PCs** (on by default).
-Untick it on the master and **nobody is locked** – every station may
-transmit without priority; the value reaches all lamps at once. Other
-PCs show it greyed out (`Ping-pong lock: OFF – everybody may transmit
-(set on master RUN1)`). The same switch is in the **Overview** on the
-master PC: the button **Ping-pong lock: ON** (green) / **OFF** – one click
-switches it, the master's lamp passes it on to every lamp. A new master
-keeps the current setting.
-
-| Role | Behavior |
+| What the operator does | What happens |
 |---|---|
-| **off** | N1MM's Run/S&P not known yet (e.g. just started): no lock. |
-| **RUN** | Never locked. Every RUN transmission opens a new period for the inband stations. |
-| **INB** | After RUN has transmitted, **the first INB that transmits takes the slot**; every other INB on that band is **locked until RUN transmits again**. The INB holding the slot may keep transmitting in it. |
+| A RUN operator sends an N1MM message. | RUN stations can repeat freely. After startup or a membership change, a fresh same-band RUN transmission opens the band for an INB claim. |
+| Two INBs press a send key while the band is open. | The master grants the first eligible request it receives. The winning lamp delivers that key once. If a claim times out, press again. |
+| The holder sends another exchange. | The same INB keeps its slot. A different INB waits for a confirmed same-band RUN transmission and acknowledgment from the previous holder. Silence cannot transfer the slot. |
+| The lamp loses its local Run/S&P or radio selection. | It holds covered keys until fresh local RadioInfo identifies the selected radio, role and transmit band. |
 
-- While locked, the INB's **F1–F11, Enter and Insert** are swallowed (Esc,
-  letters, F12 and Alt combinations always work). The lamp shows who holds
-  the slot and the seconds until the lock releases itself, e.g.
-  `WAIT · INB1 · 32 s` (`BLOCKED · F1` when a key is stopped); the line
-  under it says `slot taken by INB1 – wait for RUN (free in 32 s at the
-  latest)`. RUN transmitting frees it earlier.
-- **Several RUN stations** (e.g. a second RUN in Run mode): they are
-  treated exactly the same. None of them is ever
-  locked, and a transmission from **any** RUN on the band frees the slot.
-- The lock applies only on the **same band**, only when a station in
-  **Run** (role RUN) is on that band, and only while the lock is **ON** on
-  the master. It releases itself if RUN stays silent for the **release
-  time** – set on the master: **Options ▾ → Ping-pong and F12 times → Ping-pong release time…**,
-  **0–40 s** (default **40 s**; **0** = never by time, only a RUN
-  transmission frees the slot). The value reaches all lamps at once;
-  other PCs show it greyed out, the Overview in its top line
-  (`ping-pong lock: ON (release 40 s)`). With 0 the locked lamp shows
-  `WAIT · INB1` without a countdown.
-- **GO:** when RUN's transmission ends and the slot is free, every inband
-  lamp shows a white **GO** on the grey idle lamp for 3 s – the moment to transmit. It
-  disappears as soon as an inband station takes the slot (the others then
-  show `WAIT`). GO is visual only, without sound.
-- **No RUN on the band:** an inband lamp says
-  `no RUN on 7 MHz – lock off` (and the Overview's ready check
-  shows it in red) – e.g. when the run station is in S&P by mistake.
-- RUN's transmissions must be started by N1MM (F-keys, Enter/Insert) –
-  a CQ keyed by paddle or PTT is not reported, so it does not free the
-  slot (the release time still does, unless it is set to 0).
-- Like the F-key block, it only stops key presses in N1MM (not mouse
-  clicks, PTT or paddle).
-- How it works step by step: [docs/COMMUNICATION.md](docs/COMMUNICATION.md#5-ping-pong-lock).
+The lamp guards **F1–F11, Enter and Insert** while N1MM has keyboard focus. Esc remains available to stop a message or cancel a pending key. A RUN transmission must be visible as a captioned N1MM message. Paddle, PTT and mouse operation are outside the keyboard interlock.
+
+**If a PC disappears**, reconnect it or restart its lamp. PingPong remembers enrolled stations across restarts. To retire a permanently removed PC, first confirm it is powered down or its lamp is stopped and its transmitter is out of service. On the original enrollment master's lamp, choose **Options ▾ → Ping-pong and F12 times → Retire missing station PCs…**. Check every name in the confirmation. The remaining lamps must agree on the new membership and observe a fresh RUN. Removing a row from the Overview table only changes the display.
+
+Each PC saves membership and election state in its host-specific directory under `%LOCALAPPDATA%\N1MMPingPong`. When replacing the enrollment master, stop the participating lamps and transmitters, take the old PC out of service, and restore the current membership and ballot together under the original Windows hostname. Bring all stations online and confirm the roster before resuming operation.
+
+See the offline tester for simultaneous claims, delayed messages and lost packets. [Interlock test coverage](docs/interlock-tester.md)
 
 ### Updates and switching back (Options ▾ → Updates)
 
@@ -703,7 +662,7 @@ PC, kept by updates.
 |---|---|
 | `[update]` | `check_at_startup`, `install_automatically`, `f12_call`, `block_keys`, `call_sound`, `share_n1mm` |
 | `[station]` | `alias` (My name), `color`, `color_time` (when the color was chosen – the earliest choice wins a conflict), (an old `role` entry is ignored – the role comes from N1MM) |
-| `[network]` | `block_time`, `block_time_run` – F12 block times (S&P call, Run call); `pingpong` – ping-pong lock yes/no; `pp_limit` – ping-pong release time (0–40 s); all last received from the master |
+| `[network]` | `block_time`, `block_time_run` – F12 block times (S&P call, Run call); `pingpong` – ping-pong lock yes/no; `pp_limit` – legacy setting used by older lamps. The first-claim interlock waits for RUN |
 | `[window]` | `x`, `y`, `compact` – where the lamp was and whether it was in compact mode; `size` (normal / large / xlarge), `night` (yes/no) |
 | `[n1mm]` | optional `ini` – path of N1MM's settings file, if it isn't in the usual `Documents\N1MM Logger+` folder |
 
@@ -828,10 +787,7 @@ v1.68 – the buttons in the second row are now **Update all lamps…**,
 | Ping | round-trip time to that lamp over PingPong's own protocol, e.g. `3.2 ms`; `lost` = no answer (see *Ping*) |
 | Seen | time since that lamp was last heard (grey after 12 s) |
 
-Above the table: number of lamps, the master, both F12 block times and
-`ping-pong lock: ON/OFF` – or a red `⚠ TWO MASTERS`. Below it: different
-versions, who holds the ping-pong slot per band, and lamps whose N1MM data
-doesn't arrive.
+Above the table, Overview shows the master, F12 block times and effective interlock state (**ON**, **OFF** or **PENDING**). The Check column reports a station’s reason for waiting. The heading also reports conflicting masters.
 
 The top of the window has **two rows**, so it can stay narrow (the status
 text wraps, the table scrolls sideways when needed):
@@ -860,12 +816,10 @@ day two). Checked for each lamp:
 - keyboard watcher running where F12 call, F-key block or INB needs it;
 - **problems the lamp reports itself:** no data from its N1MM on UDP 12062, another program on that port
   (e.g. Callbooker), keyboard watcher not running, errors in
-  `pingpong_error.log`, `no RUN on 7 MHz` (lamps v1.69+).
+  `pingpong_error.log`, or an interlock waiting for a participant.
 
 **Ping-pong lock: ON / OFF** (button, green when on) switches the
-ping-pong lock for all PCs with one click: the master's lamp takes it and
-passes it on to every lamp – the same as the switch in the master lamp's
-Options (the master's lamp must be v1.67 or newer).
+requested setting on the master. Overview shows **PENDING** until the participants acknowledge the transition, just as when using the switch in the master lamp's Options.
 
 **Update all lamps…** asks every lamp to download the newest release from
 GitHub and restart – no need to go to each PC. The button shows the
@@ -949,7 +903,7 @@ the next):
 - **Save setup…** writes `pingpong_setup.json`: every PC heard now, by its
   **Windows computer name**, with its **name** (My name) and **color**
   (My color, or automatic), plus the master's **F12 call times**,
-  **ping-pong lock** and **release time**. The dialog shows what was saved.
+  **ping-pong lock** setting. Interlock membership is saved separately on each PC.
 - **Restore setup…** (master PC only) reads such a file, shows it and,
   after **Yes**, sends it to all lamps: each lamp takes its own name and
   color, the master's lamp also takes the master settings and passes them
@@ -988,8 +942,7 @@ them as a formula – the same in **Save CSV…**.) The Overview writes the cont
 
 Logged: lamps on / restarted / not heard / heard again, alarms, setup
 saved / restored, F12 and urgent
-calls, ping-pong WAIT and free, master changes, ping-pong lock and
-release time changes, and the commands sent from the Overview (update,
+calls, ping-pong WAIT and free, master changes, ping-pong lock changes, and the commands sent from the Overview (update,
 test, ping-pong, emergency). **Open event log** on the Activity tab
 opens it. Delete the file any time; it starts again with a header.
 
@@ -1051,7 +1004,7 @@ Before the contest (about 10 minutes, Overview open on the master PC):
 4. **N1MM** – on every PC *Broadcast Data → Radio* includes `127.0.0.1:12062`; *Test all lamps* flashes every lamp.
 5. **Network password** – set on all PCs (Settings ▾ → Network password…), or none anywhere.
 6. **Firewall** – the rule for UDP 12062 and 46070 is allowed on every PC (and TCP 8046 / 8047 if you use the web pages).
-7. **Ping-pong lock** – ON or OFF as agreed; release time set on the master.
+7. **Ping-pong lock** – Overview shows the agreed effective state. If PENDING, check the reason and participating PC names.
 8. **Shared radio** – two PCs on one radio: run a short test, key from each PC and watch that each shows its own message.
 9. **Diagnostics OFF** – no red `DIAG` mark on any lamp (it only logs, but the file grows).
 10. **Reset statistics** at the contest start (Statistics ▾).
@@ -1067,7 +1020,7 @@ Before the contest (about 10 minutes, Overview open on the master PC):
 | A key doesn't show | That key sends nothing (empty message, `{WIPE}` …) – N1MM doesn't report it. |
 | Other PCs don't blink on F12 | All PCs on the same version; same **band**; an F12 from S&P reaches only **S&P** stations (from Run: all); **F12 call** option on, F12 pressed while N1MM is active; **Diagnostics** on the calling PC shows what the other PCs report. |
 | Ping-pong lock never locks | **Ping-pong lock: ON** (Overview / master's Options); a station in **Run** on the same band; the inband stations in **S&P** – check the **Role** column in the Overview. |
-| An INB stays locked although RUN transmits | RUN's messages must be N1MM-started (F-keys, Enter) – paddle/PTT are not reported; the lock releases itself after the release time (master's Options, 0–40 s; 0 = never by time). **Diagnostics** on the locked PC shows the slot events. |
+| An INB stays locked although RUN transmits | Check for PENDING or a missing lamp in Overview. Use a captioned N1MM message from RUN on the INB's band after the holder finishes. The previous holder must still be reachable to confirm the handoff. |
 | One PC never receives the other lamps | Windows Firewall on that PC must allow UDP 12062 and 46070: **Options ▾ → Network → Allow PingPong in Windows Firewall…**, or as administrator: `netsh advfirewall firewall add rule name="PingPong lamps UDP" dir=in action=allow protocol=UDP localport=12062,46070 profile=private,domain` |
 | Line under the lamp says `v… – update` | PCs run different PingPong versions – update them all: **Update all lamps…** in the Overview (or **Options ▾ → Updates → Check for updates now** on each PC). |
 | F12 does nothing at all | If N1MM runs **as administrator**, run PingPong as administrator too. |

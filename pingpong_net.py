@@ -271,7 +271,7 @@ def make_hello(
     n1mm_master="", started=0.0, colors="", block_time=0.0,
     alert_run=False, block_time_run=0.0, pingpong="", problems="", pp_limit="",
     urgent=False, urgent_band="", urgent_mode="", urgent_time=0.0, urgent_priority=False,
-    diag=False, interlock="",
+    diag=False, interlock="", interlock_state="", interlock_roster="", interlock_seed="",
 ):
     root = ET.Element("PingPongHello")
     for tag, value in (
@@ -307,6 +307,12 @@ def make_hello(
         ET.SubElement(root, tag).text = value
     if interlock:
         ET.SubElement(root, "Interlock").text = interlock
+    if interlock_state:
+        ET.SubElement(root, "InterlockState").text = interlock_state
+    if interlock_roster:
+        ET.SubElement(root, "InterlockRoster").text = interlock_roster
+    if interlock_seed:
+        ET.SubElement(root, "InterlockSeed").text = interlock_seed
     return ET.tostring(root, encoding="utf-8")
 
 def parse_hello(data):
@@ -328,6 +334,9 @@ def parse_hello(data):
         "host": get("Host"),
         "version": get("Version"),
         "interlock": get("Interlock"),
+        "interlock_state": get("InterlockState"),
+        "interlock_roster": get("InterlockRoster"),
+        "interlock_seed": get("InterlockSeed"),
         "ips": [ip.strip() for ip in get("Ips").split(",") if ip.strip()],
         "local_n1mm": get("LocalN1MM").lower() == "true",
         "color": get("Color"),
@@ -667,16 +676,18 @@ def discovery_loop(
     Hellos from other PCs make them known even if their N1MM sends nothing;
     our own hello coming back tells us which of our addresses are live.
     """
-    try:
-        recv = open_socket("0.0.0.0", port)
-    except OSError:
-        recv = None
+    recv = None
     host = socket.gethostname()
     senders = {}
     nets = []
     next_refresh = 0.0
     next_hello = 0.0
     while not stop.is_set():
+        if recv is None:
+            try:
+                recv = open_socket("0.0.0.0", port)
+            except OSError:
+                pass  # Retry after the short wait below, including after a port conflict.
         try:
             now = time.time()
             if now >= next_refresh:
@@ -731,13 +742,15 @@ def discovery_loop(
         except socket.timeout:
             continue
         except OSError:
+            recv.close()
+            recv = None
             stop.wait(0.3)
             continue
         data, status = unseal(data, addr[0])
         if not accepted(status):
             continue
         if data.startswith(INTERLOCK_MAGIC):
-            if on_interlock is not None:
+            if on_interlock is not None and status != "foreign":
                 frame = InterlockFrame.decode(data)
                 if frame is not None:
                     guarded("interlock", on_interlock)(addr[0], frame)
@@ -764,6 +777,9 @@ def discovery_loop(
             continue
         info = parse_hello(data)
         if info:
+            # Unsigned lamps can display a protected neighbor for password
+            # diagnostics. Only peers in the local signing domain can vote.
+            info["interlock_domain"] = status != "foreign"
             guarded("hello", on_hello)(addr[0], info)
     for sock in list(senders.values()) + ([recv] if recv else []):
         try:

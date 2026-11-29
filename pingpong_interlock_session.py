@@ -1,7 +1,7 @@
 """Station-wide membership fence for independently operated band endpoints."""
 import hashlib
 import json
-import os
+from pingpong_enrollment import Membership, save_json
 
 from pingpong_common import BANDS
 from pingpong_interlock import Ballot, Fence, Turn, Voter
@@ -10,25 +10,33 @@ from pingpong_interlock_station import StationBand
 
 
 class PromiseFile:
-    def __init__(self, path):
+    def __init__(self, path, enrollment=None):
         self.path = path
+        self.enrollment = enrollment
 
     def load(self):
         try:
-            term, leader = json.loads(self.path.read_text(encoding="utf-8"))
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return None
+        if self.enrollment is not None:
+            term, leader, floor = payload
+            floor = Membership.decode(floor)
+            current = self.enrollment.record
+            if (not current or floor.anchor != current.anchor or floor.number > current.number
+                    or floor.number == current.number and floor != current):
+                raise ValueError("saved roster predates the last acknowledged ballot")
+        else:
+            term, leader = payload
         if type(term) is not int or term < 1 or not isinstance(leader, str) or not leader:
             raise ValueError("invalid interlock promise file")
         return Ballot(term, leader)
 
     def save(self, ballot):
-        tmp = self.path.with_suffix(".tmp")
-        with tmp.open("w", encoding="utf-8") as stream:
-            json.dump([ballot.term, ballot.leader], stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(tmp, self.path)
+        value = [ballot.term, ballot.leader]
+        if self.enrollment is not None:
+            value.append(self.enrollment.record.encode())
+        save_json(self.path, value)
 
 
 class StationSession:
@@ -41,7 +49,8 @@ class StationSession:
     def __init__(self, node, host, roster, promises, send):
         self.node, self.host = node, host
         self.roster = frozenset(roster)
-        self.capability = "1-" + self.digest(sorted(self.roster))
+        self.membership = None
+        self.capability = "2-" + self.digest(sorted(self.roster))
         self.send = send
         self.bands = {}
         self.binding = self.leader = self.ballot = self.fence = None
@@ -61,6 +70,13 @@ class StationSession:
         self.bands.clear()
         self.ready = self.off = False
 
+    def adopt(self, record):
+        if record != self.membership:
+            self.configure({}, None, "Updating interlock membership")
+            self.roster = record.hosts
+            self.capability = "2-" + self.digest(record.encode())
+            self.membership = record
+
     def configure(self, peers, leader, reason="", enabled=True):
         """peers: configured host -> (boot ID, advertised roster capability)."""
         nodes = frozenset(node for node, _ in peers.values())
@@ -68,7 +84,7 @@ class StationSession:
                            or peers.get(self.host) != (self.node, self.capability)
                            or leader not in nodes or any(cap != self.capability for _, cap in peers.values())):
             reason = "Waiting for compatible lamps on the full station roster"
-        binding = None if reason else self.digest(sorted((k, v[0]) for k, v in peers.items()))
+        binding = None if reason else self.digest([self.capability, sorted((k, v[0]) for k, v in peers.items())])
         if reason:
             self.reason = reason
         enabled = enabled if leader == self.node else True
