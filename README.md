@@ -417,6 +417,8 @@ per PC, off by default).
 
 ### Ping-pong lock
 
+The [offline interlock tester](docs/interlock-tester.md) replays two S&P stations competing for the same RUN gap, including delayed, lost and reordered TX reports.
+
 For the "ping-pong mode" of a multi-op station: one **RUN** station and
 inband stations (**INB1**, **INB2** …) on the same band take turns – RUN
 transmits, and in RUN's listening gap one inband station transmits. The
