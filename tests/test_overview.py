@@ -29,6 +29,8 @@ def make_overview():
     o.lock = threading.Lock()
     o.slots = {}
     o._contest_order = o._restart_pending = None
+    o._timer_history = []
+    o._timer_status = None
     o._retired_native = {}
     o.error = o.web_error = ""
     o._hex = {}

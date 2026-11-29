@@ -119,6 +119,48 @@ class OverviewRecoveryTests(unittest.TestCase):
             cmd = pingpong_net.parse_command(app._send_command.call_args.args[0])
             self.assertEqual((cmd["cmd"], cmd["to"]), ("restart", "master"))
 
+    def test_master_rebuilds_without_overview_after_quiet_restart_and_appinfo(self):
+        self.trn.rename(self.folder / self.trn.name.replace("11-28", "11-07"))
+        with sqlite3.connect(self.db) as db:
+            db.execute("UPDATE ContestInstance SET StartDate='2026-11-07', TransmitterCategory='ONE'")
+            db.execute("INSERT INTO DXLOG VALUES(38,'2026-11-07 12:00','practice',7,7025,1,'RUN')")
+        cache = self.root / "session.json"
+        selected = str(self.db), "38", "CQWWCW"
+        cold = log.MasterLog(self.root, cache)
+        self.addCleanup(cold.reader.close)
+        self.assertEqual(cold.read(None, True, self.now)["signals"]["RUN"]["band"], "20")
+        self.assertEqual(cold.read(selected, True, self.now)["signals"]["RUN"]["band"], "20")
+        cold.reader.close()
+        restarted = log.MasterLog(self.root, cache)
+        self.addCleanup(restarted.reader.close)
+        later = self.now + 3600
+        state = restarted.read(None, True, later)
+        self.assertEqual(state["signals"]["RUN"]["band"], "20")
+        self.assertLess(state["signals"]["RUN"]["until"], later)
+        self.assertEqual(restarted.read(None, False, later)["reason"], "radio_offline")
+        with sqlite3.connect(self.db) as db:
+            db.execute("INSERT INTO DXLOG VALUES(38,'2026-11-28 13:04:00','live',7,7025,1,'RUN')")
+        self.assertEqual(restarted.read(selected, True, later)["signals"]["RUN"],
+                         {"band": "40", "until": log.utc("2026-11-28 13:14")})
+        for trn in self.folder.iterdir():
+            trn.unlink()
+        self.assertEqual(restarted.read(None, True, later)["signals"]["RUN"]["band"], "40")
+        self.assertEqual(restarted.read(None, True, log.utc("2026-11-30"))["category"], "unknown")
+        self.assertIsNone(restarted.read(("other.s3db", "2", "OTHER"), True, later))
+        self.assertEqual(log.MasterLog(self.root, cache).read(None, True, later)["category"], "unknown")
+
+    def test_master_rejects_stale_unconfirmed_or_conflicting_instance(self):
+        cache = self.root / "session.json"
+        cache.write_text("{broken")
+        master = log.MasterLog(self.root, cache)
+        self.addCleanup(master.reader.close)
+        self.assertEqual(master.read(None, True, self.now+3600)["reason"], "stale_log")
+        self.assertEqual(master.read(None, True, self.now)["category"], "M2")
+        with sqlite3.connect(self.db) as db:
+            db.execute("INSERT INTO DXLOG VALUES(2,'2026-11-28 12:02','other',7,7025,1,'RUN')")
+        self.assertEqual(master.read(None, True, self.now)["reason"], "conflicting_log")
+        self.assertIsNone(master.saved)
+
     def test_legacy_filename_requires_unique_local_database(self):
         import shutil
         self.trn.rename(self.folder / "CQWWCW - 2026-11-28 - 38.trn")

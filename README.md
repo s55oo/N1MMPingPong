@@ -1218,9 +1218,11 @@ pingpong_events.csv – Overview's contest event log
 
 PingPong calculates the status inside the master lamp and shares it with the
 other lamps. On each PC that can become master, enable **Application Info** in
-N1MM Logger+ → Config → Broadcast Data and add `127.0.0.1:12062`. Open the
-contest after starting PingPong so it receives the database name and contest
-number. The master reads the synchronized local N1MM database read-only.
+N1MM Logger+ → Config → Broadcast Data and add `127.0.0.1:12062`. Application Info identifies the database and contest number. During the official
+CQ WW weekend, a v1.123 master can also verify the active log automatically.
+It remembers the verified log across quiet restarts and rebuilds timers from
+weekend QSOs, including for logs created before the weekend. Overview can
+be closed. Its recovery status dialog shows recent timer feed transitions in UTC. The master reads the synchronized local N1MM database read-only.
 For databases outside the usual Documents folder, set `database_folder` in
 the `[contest]` section of the master lamp's INI file. Use that setting
 to select the correct folder if both Documents and OneDrive contain a matching

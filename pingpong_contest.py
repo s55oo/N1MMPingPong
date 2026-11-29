@@ -173,6 +173,10 @@ def display(msg, now, station_names, show_last, stale=False):
     lines = []
     if state["category"] == "unknown":
         warnings = {
+            "unverified_log": "Waiting for a verified contest log",
+            "stale_log": "Waiting for a recent QSO to verify the log",
+            "no_weekend_qso": "Waiting for a QSO in the contest weekend",
+            "conflicting_log": "Check log · another contest has an equally recent or newer QSO",
             "radio_offline": "N1MM feed unavailable · check Radio on the master",
             "contest_mismatch": "Check log · database does not match Application Info",
             "duplicate_database": "Multiple matching logs · set database_folder on the master",

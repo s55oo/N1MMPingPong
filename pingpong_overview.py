@@ -88,6 +88,9 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         except ValueError:
             self.reset_at = 0.0
         self._restart_pending = None
+        self._timer_history = []
+        self._timer_status = None
+        self._timer_expiry = 0
         self._contest_order = None
         self._retired_native = {}
         self._contest_dates = False
@@ -176,6 +179,19 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                     self.stop.wait(2)
         finally:
             recovery.reader.close()
+
+    def _timer_transition(self, status):
+        # Caller holds self.lock. Heartbeats only extend the expiry.
+        if self._timer_status != status:
+            self._timer_status = status
+            line = time.strftime("%H:%M:%S UTC", time.gmtime()) + "  " + status
+            self._timer_history.append(line)
+            del self._timer_history[:-16]
+
+    def _show_recovery_history(self):
+        with self.lock:
+            history = list(self._timer_history)
+        messagebox.showinfo(TITLE, "\n".join([self._contest_note, "", *history]), parent=self.root)
 
     def _recovery_target(self):
         with self.lock:
@@ -373,6 +389,14 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                             self._contest_recovered = masters[0].id, end
                         else:
                             self._contest_recovered = None
+                        state = msg["state"] or {}
+                        log = msg.get("log")
+                        label = log[:256] if isinstance(log, str) else "contest feed"
+                        if getattr(self, "_timer_sender", None) != (masters[0].id, msg["instance"]):
+                            self._timer_transition("Timer publisher started or changed")
+                        self._timer_sender = masters[0].id, msg["instance"]
+                        self._timer_expiry = end
+                        self._timer_transition(label + " · " + str(state.get("reason") or state.get("category") or "inactive"))
             return
         if data.startswith(band.BAND_MAGIC):
             self._band_packet(src, data[len(band.BAND_MAGIC):], now)
@@ -919,8 +943,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         with self.lock:
             heard = [l for l in self.lamps.values() if l.hello and time.time() - l.hello_seen < 30]
             on = [l.name() for l in heard if l.hello.get("diag")]
-        m.add_command(label="CQ WW recovery status…", command=lambda: messagebox.showinfo(
-            TITLE, self._contest_note, parent=self.root))
+        m.add_command(label="CQ WW recovery status…", command=self._show_recovery_history)
         m.add_command(label="Restart master lamp for CQ WW recovery…", command=self._restart_for_recovery)
         m.add_command(label="Diagnostics ON on all lamps  (now on: {} of {})".format(len(on), len(heard)),
                       command=lambda: self._diagnostics_all(True))
@@ -1034,6 +1057,9 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
     def _make_snapshot(self):
         now = time.time()
         with self.lock:
+            if getattr(self, "_timer_expiry", 0) and time.monotonic() >= self._timer_expiry:
+                self._timer_transition("Timer feed expired; waiting for next packet")
+                self._timer_expiry = 0
             heard_keys = {l.stats_key() for l in self.lamps.values()
                           if now - l.hello_seen <= SILENT_AFTER}
             for node_id in [

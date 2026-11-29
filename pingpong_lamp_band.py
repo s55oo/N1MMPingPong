@@ -1,5 +1,6 @@
 """Display built-in CQ WW warnings and relay optional legacy band alerts."""
 
+from pathlib import Path
 import os
 import socket
 import threading
@@ -25,6 +26,7 @@ class BandAlertMixin:
     def _band_init(self):
         self._contest_radio_seen = None
         self._contest_selection = None
+        self._contest_cache = Path(self.settings.path).with_name("pingpong-contest-session.json")
         self._contest_folder = self.settings.get_text("contest", "database_folder", "")
         self._contest_msg = None
         self._contest_master = None
@@ -62,8 +64,9 @@ class BandAlertMixin:
         if src not in band.LOOPBACK:
             return  # the socket only listens on 127.0.0.1; checked again anyway
         if data.startswith(contest.MAGIC):
-            if (self._i_am_master and getattr(self, "_contest_selection", None) is None
+            if (self._i_am_master and not getattr(self, "_contest_local_owner", False) and getattr(self, "_contest_selection", None) is None
                     and self._contest_take(data, "me")):
+                self._contest_external_until = self._contest_expires
                 send_relay(self._share, data)
             return
         msg, why = band.validate(data, time.time())
