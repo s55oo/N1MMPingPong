@@ -1511,6 +1511,10 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             if self._block_active:
                 lit = int(now / BLINK_HALF) % 2 == 0
                 want = COLOR_IDLE if lit else want  # opposite of the lamp
+        elif getattr(self, "_band_hold", False):
+            # CQ WW Multi-Single: this radio is on another band than its signal
+            # (RUN / MULT) for the running 10 minutes - steady red frame.
+            want = "red"
         else:
             want = self._window_bg
         self._set_border(want)

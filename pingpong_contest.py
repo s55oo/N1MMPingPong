@@ -109,6 +109,25 @@ def warning_view(msg, now, stale, tuning):
     return ("amber", "\n".join(lines)) if lines else None
 
 
+def band_hold(msg, now, stale, tuning):
+    """Multi-Single: True while one of this PC's radios is on another band than
+    its signal's current band and that signal's 10-minute period still runs -
+    e.g. a second mult station while the other mult station holds the MULT
+    signal on its band. `tuning`: (radio nr, role, band) as for warning_view.
+    The lamp then gets a red frame. Same condition as the amber banner."""
+    if not msg or not msg["state"] or stale or not -2 <= now - msg["sent"] <= msg["ttl"]:
+        return False
+    state = msg["state"]
+    if state["category"] != "MS":
+        return False
+    master_now = msg["sent"] + max(0, time.monotonic() - msg["_received"])
+    for _nr, name, band in tuning:
+        row = state["signals"].get(name)
+        if row and row.get("until", 0) > master_now and band != row["band"]:
+            return True
+    return False
+
+
 LEFT_SIGNALS = ("RUN", "TX1")  # drawn on the lamp's bottom-left corner
 RIGHT_SIGNALS = ("MULT", "TX2")  # bottom-right corner
 

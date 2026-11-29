@@ -1275,8 +1275,11 @@ silent and appear separately from TX and F12 indications.
 
 For an optional local warning before logging in Multi-Single, select the radio’s
 **RUN/MULT assignment** under **Options → Display**. If that radio tunes to
-another band during its signal’s hold, its lamp shows amber until it tunes back
-or the hold expires. Assignments last for the current PingPong session. The
+another band during its signal’s hold, its lamp shows amber and gets a steady
+**red frame** until it tunes back or the hold expires. Example: two mult
+stations, one holds the MULT signal on 15 m for its 10 minutes – the other mult
+station, tuned to 40 m, has a red frame: it must not transmit until the hold
+ends. An F12 call border takes priority over the red frame while it lasts. Assignments last for the current PingPong session. The
 network-wide warnings use the logged signal and work with both radios unassigned.
 
 Options → Display → **Show time since my last QSO** adds the age of

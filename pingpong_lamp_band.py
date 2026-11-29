@@ -147,6 +147,9 @@ class BandAlertMixin:
                        for nr, role in self._contest_roles.items()
                        if nr in tuning and tuning[nr][1] and mono - tuning[nr][0] <= 30]
         self._show_contest_warning(contest.warning_view(msg, now, stale, local_bands))
+        # Red frame round the lamp while this station must not transmit on its
+        # band (another station holds the signal's band for the 10 minutes).
+        self._band_hold = contest.band_hold(msg, now, stale, local_bands)
         text = ""
         if msg:
             pc = os.environ.get("COMPUTERNAME") or socket.gethostname()
