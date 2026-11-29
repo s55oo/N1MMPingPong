@@ -310,9 +310,10 @@ def snapshot(db, nr, announced, now, violations, expected_date=None, operating_s
     skipped = kept = 0
     hour = int(now) // 3600
     fields = "TS,ID,Band,Freq,Run1Run2,NetBiosName"
+    roles = {}  # Multi-Single: (PC, radio) -> (time, RUN/MULT) of its latest QSO
     if category == "MS":
         columns = {col[1].lower() for col in db.execute("PRAGMA table_info(DXLOG)")}
-        for flag in ("IsMultiplier1", "IsMultiplier2"):
+        for flag in ("IsMultiplier1", "IsMultiplier2", "RadioNR"):
             fields += "," + (flag if flag.lower() in columns else "NULL AS " + flag)
     rows = db.execute(f"SELECT {fields} FROM DXLOG WHERE ContestNR=? ORDER BY TS", (nr,))
     for row in rows:
@@ -355,6 +356,14 @@ def snapshot(db, nr, announced, now, violations, expected_date=None, operating_s
                 else:
                     qualifies = None
             signals[names[int(role) - 1]].append((ts, band, str(row["ID"]), qualifies))
+            if category == "MS" and isinstance(station, str) and station:
+                try:
+                    radio = int(row["RadioNR"] or 1)
+                except (TypeError, ValueError):
+                    radio = 1
+                key = (station, radio)
+                if ts >= roles.get(key, (0, ""))[0]:
+                    roles[key] = (ts, names[int(role) - 1])
     if (operating_start is not None or generic) and latest is not None:
         # N1MM indexes TS. Restrict to this UTC day or later, then compare
         # parsed timestamps so equivalent ISO spellings count as a tie.
@@ -381,6 +390,13 @@ def snapshot(db, nr, announced, now, violations, expected_date=None, operating_s
         state["signals"][name] = row
     if category == "M2":
         state["hour"] = hour
+    if category == "MS" and roles:
+        # Each PC's RUN/MULT tag (N1MM Ctrl+Alt+M) from its latest QSO, per
+        # radio: lamps use it when their radio has no manual assignment.
+        newest = sorted(roles.items(), key=lambda item: -item[1][0])[:32]
+        state["roles"] = {}
+        for (station, radio), (_ts, name) in newest:
+            state["roles"].setdefault(station, {})[str(radio)] = name
     return state
 
 

@@ -1273,8 +1273,12 @@ warnings. The phone page mirrors its desktop lamp’s warning. Keep station and
 phone clocks synchronized so screens share the same expiry. Band warnings are
 silent and appear separately from TX and F12 indications.
 
-For an optional local warning before logging in Multi-Single, select the radio’s
-**RUN/MULT assignment** under **Options → Display**. If that radio tunes to
+For a local warning before logging in Multi-Single, each lamp needs to know
+whether its radio is RUN or MULT. By default (**Automatic (from the N1MM log)**)
+the master takes it from the N1MM log: the RUN/MULT tag (Ctrl+Alt+M) of that
+PC's latest QSO, per radio. So a PC is known after its first QSO, and a switch
+is seen after the next QSO. To fix it by hand, choose RUN or MULT under
+**Options → Display → Radio 1/2 · RUN/MULT assignment**. If that radio tunes to
 another band during its signal’s hold, its lamp shows amber and gets a steady
 **red frame** until it tunes back or the hold expires. Example: two mult
 stations, one holds the MULT signal on 15 m for its 10 minutes – the other mult

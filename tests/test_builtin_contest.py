@@ -404,3 +404,80 @@ class BuiltinContestTest(unittest.TestCase):
             packet = standby._publish_contest.call_args.args[0]
             flash, = wire.decode(packet, self.at)["flash"]
             self.assertEqual((flash["event"], flash["ms"]), (original[0]["event"], 8000))
+
+
+class LoggedRoleTest(unittest.TestCase):
+    """Multi-Single: each PC's RUN/MULT role comes from the tag of its latest QSO."""
+
+    setUp = BuiltinContestTest.setUp
+    read = BuiltinContestTest.read
+    qso = BuiltinContestTest.qso
+
+    def test_roles_from_latest_qso_per_pc(self):
+        self.qso(1, "14:00:58", 14, 1, "PC1")
+        self.qso(1, "14:01:30", 21, 2, "PC2")
+        self.qso(1, "14:02:10", 7, 2, "PC3")
+        self.assertEqual(self.read()["roles"], {"PC1": {"1": "RUN"}, "PC2": {"1": "MULT"}, "PC3": {"1": "MULT"}})
+        self.qso(1, "14:03:00", 7, 1, "PC3")  # PC3 switched to RUN (Ctrl+Alt+M)
+        self.assertEqual(self.read()["roles"]["PC3"], {"1": "RUN"})
+
+    def test_radio_number_when_logged(self):
+        self.db.execute("ALTER TABLE DXLOG ADD COLUMN RadioNR")
+        self.db.execute("INSERT INTO DXLOG(ContestNR,TS,ID,Band,Freq,Run1Run2,NetBiosName,RadioNR) "
+                        "VALUES (1,'2026-11-28 14:01:00','a',14,14000,1,'SO2R',1),"
+                        "(1,'2026-11-28 14:02:00','b',21,21000,2,'SO2R',2)")
+        self.db.commit()
+        self.assertEqual(self.read()["roles"], {"SO2R": {"1": "RUN", "2": "MULT"}})
+
+    def test_multi_two_has_no_roles(self):
+        self.selected = (self.path.name, "2", "CQWWSSB")
+        self.qso(2, "14:01:00", 14, 1)
+        self.assertNotIn("roles", self.read())
+
+
+class LampLoggedRoleTest(unittest.TestCase):
+    def setUp(self):
+        import json
+        import time as clock
+        now = int(clock.time())
+        self.now = now
+        self.packet = wire.MAGIC + json.dumps(dict(v=1, sent=now, seq=2, instance="t", ttl=10, state=dict(
+            category="MS", signals={"RUN": {"band": "20", "until": now + 300},
+                                    "MULT": {"band": "15", "until": now + 400}},
+            last={}, roles={"MULT2": {"1": "MULT"}}))).encode()
+
+    def lamp(self, role):
+        import time as clock
+        from unittest.mock import Mock
+        from helpers import Var
+        app = band_lamp(var_last_qso=Var(False), _contest_label=Mock(), _contest_warning_label=Mock())
+        app._contest_take(self.packet, "me")
+        app._contest_roles = {1: Var(role), 2: Var("Unassigned")}
+        app._contest_tuning = {1: (clock.monotonic(), "40")}
+        return app
+
+    def test_unassigned_lamp_uses_the_logged_role(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"COMPUTERNAME": "mult2"}):
+            app = self.lamp("Unassigned")
+            app._contest_update("me", self.now)
+        self.assertTrue(app._band_hold)  # MULT on 40 m while MULT holds 15 m
+
+    def test_manual_assignment_wins(self):
+        from unittest.mock import patch
+        with patch.dict("os.environ", {"COMPUTERNAME": "mult2"}):
+            app = self.lamp("RUN")  # RUN holds 20 m: 40 m is still held, as RUN
+            app._contest_update("me", self.now)
+        self.assertTrue(app._band_hold)
+        with patch.dict("os.environ", {"COMPUTERNAME": "other"}):
+            app = self.lamp("Unassigned")  # no role known for this PC
+            app._contest_update("me", self.now)
+        self.assertFalse(app._band_hold)
+
+    def test_logged_role_helper(self):
+        msg = wire.decode(self.packet, self.now)
+        self.assertEqual(wire.logged_role(msg, "mult2", 1), "MULT")
+        self.assertEqual(wire.logged_role(msg, "MULT2", 2, radios=1), "MULT")  # one radio, other number
+        self.assertEqual(wire.logged_role(msg, "MULT2", 2, radios=2), "")  # SO2R: exact radio only
+        self.assertEqual(wire.logged_role(msg, "nobody", 1), "")
+        self.assertEqual(wire.logged_role(None, "MULT2", 1), "")

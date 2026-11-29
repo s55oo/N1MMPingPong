@@ -64,7 +64,9 @@ class OptionsMixin:
         for nr, role in self._contest_roles.items():
             signals = tk.Menu(display, tearoff=0)
             for name in ("Unassigned", "RUN", "MULT"):
-                signals.add_radiobutton(label=name, variable=role, value=name)
+                # "Unassigned" = automatic: the RUN/MULT tag N1MM logged for this PC.
+                label = "Automatic (from the N1MM log)" if name == "Unassigned" else name
+                signals.add_radiobutton(label=label, variable=role, value=name)
             display.add_cascade(label=f"Radio {nr} · RUN/MULT assignment", menu=signals)
         menu.add_cascade(label="Display", menu=display)
 

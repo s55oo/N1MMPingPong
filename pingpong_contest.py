@@ -109,6 +109,23 @@ def warning_view(msg, now, stale, tuning):
     return ("amber", "\n".join(lines)) if lines else None
 
 
+def logged_role(msg, pc, radio, radios=1):
+    """RUN / MULT for this PC's radio from the master's log (the N1MM tag of
+    its latest QSO), or "" if unknown. With one radio on this PC, the PC's
+    only known role is used even if N1MM numbered the radio differently."""
+    state = (msg or {}).get("state") or {}
+    roles = state.get("roles")
+    if not isinstance(roles, dict) or not isinstance(pc, str):
+        return ""
+    mine = roles.get(pc.strip().upper())
+    if not isinstance(mine, dict):
+        return ""
+    role = mine.get(str(radio))
+    if role is None and radios == 1 and len(mine) == 1:
+        role = next(iter(mine.values()))
+    return role if role in ("RUN", "MULT") else ""
+
+
 def band_hold(msg, now, stale, tuning):
     """Multi-Single: True while one of this PC's radios is on another band than
     its signal's current band and that signal's 10-minute period still runs -

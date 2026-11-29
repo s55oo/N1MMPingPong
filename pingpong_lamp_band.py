@@ -143,9 +143,17 @@ class BandAlertMixin:
             mono = time.monotonic()
             stale = mono >= getattr(self, "_contest_expires", 0.0)
             tuning = dict(self._contest_tuning)
-        local_bands = [(nr, role.get(), tuning[nr][1])
-                       for nr, role in self._contest_roles.items()
-                       if nr in tuning and tuning[nr][1] and mono - tuning[nr][0] <= 30]
+        pc = os.environ.get("COMPUTERNAME") or socket.gethostname()
+        live = [nr for nr in self._contest_roles
+                if nr in tuning and tuning[nr][1] and mono - tuning[nr][0] <= 30]
+        local_bands = []
+        for nr in live:
+            # Manual RUN/MULT assignment first; "Unassigned" = the role N1MM
+            # logged for this PC's radio (Ctrl+Alt+M, its latest QSO).
+            role = self._contest_roles[nr].get()
+            if role not in ("RUN", "MULT"):
+                role = contest.logged_role(msg, pc, nr, len(live)) or role
+            local_bands.append((nr, role, tuning[nr][1]))
         self._show_contest_warning(contest.warning_view(msg, now, stale, local_bands))
         # Red frame round the lamp while this station must not transmit on its
         # band (another station holds the signal's band for the 10 minutes).
