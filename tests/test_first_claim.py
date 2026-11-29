@@ -156,3 +156,31 @@ class KeyboardClaimTest(unittest.TestCase):
         self.assertEqual(key(0x70, keys.WM_KEYUP, fg="other.exe"), "block")
         self.assertIsNone(key(0x70))
         self.assertEqual(len(issued), 1)
+
+
+class WireTest(unittest.TestCase):
+    def test_only_owner_can_claim_or_disarm(self):
+        from pingpong_interlock_net import Frame, authority_reply
+        from dataclasses import replace
+        master = BandAuthority("E")
+        master.fence_complete()
+        master.witnessed_run(Marker(master.turn, None, 0))
+        first = Frame("claim", "A", "M", "21", master.turn, "A", 1)
+        self.assertEqual(Frame.decode(first.encode()), first)
+        self.assertIsNone(authority_reply(master, replace(first, sender="B")))
+        self.assertEqual(authority_reply(master, first), "grant")
+        self.assertEqual(authority_reply(master, replace(first, sender="B", owner="B")), "deny")
+        proof = replace(first, kind="run", sender="R", activity=2)
+        authority_reply(master, proof)
+        authority_reply(master, replace(proof, kind="ack", sender="B"))
+        self.assertEqual(master.owner, first.claim())
+        authority_reply(master, replace(proof, kind="ack", sender="A"))
+        self.assertTrue(master.open)
+        self.assertIsNone(authority_reply(master, first))
+
+    def test_invalid_frames(self):
+        from pingpong_interlock_net import Frame
+        for data in (b"PPI1{", b"PPI1[]", b"PPI1" + b" " * 1024,
+                     b'PPI1["claim","A","M","14","E",0,"",0,0]',
+                     b'PPI1["claim","A","M","14","E",true,"A",1,0]'):
+            self.assertIsNone(Frame.decode(data))

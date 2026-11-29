@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 
 from pingpong_common import *  # noqa: F401,F403
 from pingpong_common import __version__, _float, guarded, log_error
+from pingpong_interlock_net import Frame as InterlockFrame, MAGIC as INTERLOCK_MAGIC
 
 def _usable_ip(ip):
     return bool(ip) and not ip.startswith("127.") and not ip.startswith("169.254.") \
@@ -653,7 +654,7 @@ def send_relay(share, payload):
 
 def discovery_loop(
     port, node_id, get_state, on_networks, on_hello, stop, hello_now=None,
-    share=None, on_relay=None, on_command=None, on_band=None,
+    share=None, on_relay=None, on_command=None, on_band=None, on_interlock=None,
 ):
     """Active discovery between PCs running PingPong.
 
@@ -731,6 +732,12 @@ def discovery_loop(
             continue
         data, status = unseal(data, addr[0])
         if not accepted(status):
+            continue
+        if data.startswith(INTERLOCK_MAGIC):
+            if on_interlock is not None:
+                frame = InterlockFrame.decode(data)
+                if frame is not None:
+                    guarded("interlock", on_interlock)(addr[0], frame)
             continue
         if data.startswith(b"PPS1"):
             if on_band is not None:
