@@ -252,6 +252,7 @@ class RulesMixin:
         peer.urgent_mode = info.get("urgent_mode", "")
         peer.urgent_time = info.get("urgent_time", 0.0)
         peer.urgent_priority = info.get("urgent_priority", False)
+        peer.interlock = info.get("interlock", "")
         peer.version = info["version"]
         peer.ips = set(info["ips"]) | {src}
         # Same PC only if the hello came from one of our own addresses or
@@ -319,6 +320,7 @@ class RulesMixin:
     def _hello_state(self):
         return {
             "local_n1mm": self._local_n1mm_active(),
+            "interlock": self.claim_lock.capability if getattr(self, "claim_lock", None) else "",
             "color": self.my_color,
             "color_time": self.my_color_time,
             "alert": self.alert_on,
@@ -594,6 +596,9 @@ class RulesMixin:
         if not keys.n1mm_active():
             self._key_event("priority call: N1MM is not the active window - {} not sent".format(fkey))
             return
+        strict = getattr(self, "claim_lock", None)
+        if strict and strict.intercept(vk):
+            return
         keys.press_key(vk, release_ctrl=keys.ctrl_down())
         self._key_event("priority call: {} sent to N1MM".format(fkey))
 
@@ -720,7 +725,7 @@ class RulesMixin:
         RUN transmitting opens a new period (slot free). The first INB that
         transmits after that holds the slot until RUN transmits again.
         """
-        if not st.key:
+        if getattr(self, "claim_lock", None) or not st.key:
             return
         band = st.key[0]
         role = self.role_of(st)
@@ -749,6 +754,8 @@ class RulesMixin:
 
     def _go_active(self, now):
         """Show GO on this lamp? (INB, lock on, RUN just finished, slot free)"""
+        if getattr(self, "claim_lock", None):
+            return False
         if not self.pp_enabled or self._pp_locked or self._my_role_now() != "INB":
             return False
         band = self._go_band
@@ -771,6 +778,8 @@ class RulesMixin:
 
     def _pingpong_note(self, now):
         """Why the ping-pong lock does nothing for this INB, or ""."""
+        if getattr(self, "claim_lock", None):
+            return ""
         if not self.pp_enabled or self._my_role_now() != "INB":
             return ""
         band = self._my_band()
@@ -820,6 +829,8 @@ class RulesMixin:
 
     def _pingpong_state(self, now):
         """(locked, holder station) for this PC as an INB."""
+        if getattr(self, "claim_lock", None):
+            return self.claim_lock.waiting(), None
         if not self.pp_enabled or self._my_role_now() != "INB":
             return False, None
         mine = self._local_station()
@@ -843,7 +854,7 @@ class RulesMixin:
         """Keyboard thread: which keys to swallow right now."""
         if getattr(self, "_priority_block", False):
             return keys.PINGPONG_KEYS  # another PC's priority call (Ctrl+F2/F4)
-        if self._pp_locked:
+        if self._pp_locked and not getattr(self, "claim_lock", None):
             return keys.PINGPONG_KEYS
         if self._block_active:
             return True

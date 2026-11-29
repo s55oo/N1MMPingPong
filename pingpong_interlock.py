@@ -113,7 +113,7 @@ class BandClient:
 
     def grant(self, claim, now, eligible):
         """Return ('send', key) once, 'duplicate', or a terminal 'unused'."""
-        if self.owner == claim:
+        if self.owner == claim or self.last_ack and self.last_ack.owner == claim:
             return "duplicate", None
         if claim.turn != self.turn or claim.node != self.node:
             return "obsolete", None

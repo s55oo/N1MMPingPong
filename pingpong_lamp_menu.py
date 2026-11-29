@@ -88,8 +88,11 @@ class OptionsMixin:
                 label="Ping-pong lock (RUN first, inband stations take turns) – for all PCs",
                 variable=var, command=lambda: self._set_pingpong(bool(var.get())),
             )
-            pp_menu.add_command(label="Ping-pong release time…  ({})".format(self._pp_limit_text()),
-                                command=self._choose_pp_limit)
+            if getattr(self, "claim_lock", None):
+                pp_menu.add_command(label="A different INB needs a same-band RUN transmission", state=tk.DISABLED)
+            else:
+                pp_menu.add_command(label="Ping-pong release time…  ({})".format(self._pp_limit_text()),
+                                    command=self._choose_pp_limit)
             pp_menu.add_separator()
             pp_menu.add_command(
                 label="F12 call time, S&P…  ({:g} s, holds S&P stations)".format(self.block_limit),
@@ -103,7 +106,8 @@ class OptionsMixin:
             for text in (
                 "Ping-pong lock: {}".format("ON" if self.pp_enabled
                                             else "OFF – everybody may transmit"),
-                "Ping-pong release time: {}".format(self._pp_limit_text()),
+                ("A different INB needs a same-band RUN transmission" if getattr(self, "claim_lock", None)
+                 else "Ping-pong release time: {}".format(self._pp_limit_text())),
                 "F12 call time: S&P {:g} s, Run {:g} s".format(self.block_limit,
                                                                self.block_limit_run),
                 "(set on the master, {})".format(master),

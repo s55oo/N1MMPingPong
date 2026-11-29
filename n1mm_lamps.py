@@ -62,6 +62,7 @@ from pingpong_common import *  # noqa: F401,F403
 from pingpong_common import _float, guarded, log_error  # noqa: F401
 from pingpong_net import *  # noqa: F401,F403
 from pingpong_net import _sender_socket  # noqa: F401
+from pingpong_lamp_interlock import LampInterlock
 from pingpong_lamp_band import BandAlertMixin
 from pingpong_lamp_menu import OptionsMixin
 from pingpong_lamp_phone import PhoneMixin
@@ -273,6 +274,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         # Ping-pong lock on/off: set on the master, used by every lamp.
         self.pp_enabled = self.settings.get_text("network", "pingpong", "yes") != "no"
         self.pp_limit = clamp_pp(self.settings.get_text("network", "pp_limit", "{:g}".format(PP_LIMIT)))
+        roster = self.settings.get_text("interlock", "stations", "").strip()
+        self.claim_lock = LampInterlock(self, [h.strip().casefold() for h in roster.split(",")]) if roster else None
         self._slots = {}  # band -> [holder station ip, time of its last TX start]
         self._pp_locked = False
         self._pp_holder = None
@@ -292,6 +295,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self._restore_window()
         self.root.bind("<Configure>", self._on_root_configure, add="+")
         self.stop = threading.Event()
+        if self.claim_lock:
+            self.claim_lock.start(self.stop)
         self._band_init()
         self.thread = threading.Thread(
             target=listener_loop,
@@ -314,6 +319,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                     self.on_relay,
                     self.on_command,
                     self.on_band,
+                    self.on_interlock,
                 ),
                 daemon=True,
             )
@@ -372,6 +378,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
 
     @locked
     def on_packet(self, src, data, relayed=False):
+        loopback_radio = not relayed and src == "127.0.0.1"
         local_input = not relayed and contest_log.local_input(src, self.local_nets)
         if local_input and b"<appinfo" in data.lower():
             selected = contest_log.selection(data)
@@ -400,6 +407,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         if not station.label or station.label == station.ip:
             station.label = station_name or station.label
         if is_radio:
+            if loopback_radio and getattr(self, "claim_lock", None):
+                self.claim_lock.local_radio(data)
             radios = station.__dict__.setdefault("radios", RadioSet())
             event = radios.update(data, time.time(), self.stale,
                                   guard=self._shared, pc=station.ip)
@@ -424,6 +433,11 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                 self._pingpong_tx(radio)
             if ended:
                 self._pingpong_end(ended)
+
+    @locked
+    def on_interlock(self, ip, frame):
+        if self.claim_lock:
+            self.claim_lock.receive(ip, frame)
 
     def _refresh_radios(self, now):
         for station in self.stations.values():
@@ -1109,6 +1123,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self._refresh_radios(now)
         owners = self._color_owners(now)
         self._update_master(owners, now)
+        if self.claim_lock:
+            self.claim_lock.tick()
         self._band_update(now)
         role = self._my_role_now()
         if role != self._last_role:
@@ -1258,7 +1274,11 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
             if hint:
                 header = hint + "  ·  " + header
             pp_note = self._pingpong_note(now)
-            if self._pp_locked:
+            if self.claim_lock:
+                notice = self.claim_lock.notice()
+                if notice:
+                    header = notice + "  ·  " + header
+            elif self._pp_locked:
                 header = "slot taken by {} – wait for RUN{}  ·  ".format(
                     self.station_name(self._pp_holder) if self._pp_holder else "INB",
                     " (free in {} s at the latest)".format(self._pp_left) if self._pp_left else "",
@@ -1388,6 +1408,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         watcher = keys.KeyWatcher(
             self._f12_pressed,
             should_block=self._keys_to_block,
+            intercept_send=self.claim_lock.intercept if self.claim_lock else None,
+            on_cancel_send=self.claim_lock.cancel_press if self.claim_lock else None,
             on_blocked=self._key_blocked,
             on_event=self._key_event,
             on_urgent=self._urgent_pressed,

@@ -86,6 +86,10 @@ def shift_down():
     return bool(_winapi()[2].GetAsyncKeyState(VK_SHIFT) & 0x8000)
 
 
+def alt_down():
+    return bool(_winapi()[2].GetAsyncKeyState(0x12) & 0x8000)
+
+
 def ctrl_down():
     """Is a Ctrl key held right now?"""
     return bool(_winapi()[2].GetAsyncKeyState(VK_CONTROL) & 0x8000)
@@ -131,6 +135,10 @@ def n1mm_active():
     return foreground_exe() == N1MM_EXE
 
 
+def foreground_window():
+    return _winapi()[2].GetForegroundWindow()
+
+
 def foreground_exe():
     """Lower-case file name of the program owning the active window."""
     ctypes, wintypes, user32, kernel32, cache = _winapi()
@@ -169,12 +177,13 @@ class KeyWatcher:
     def __init__(
         self, on_press, vk=VK_F12, only_exe=N1MM_EXE,
         should_block=None, on_blocked=None, on_event=None, on_urgent=None,
-        on_priority=None, intercept_send=None,
+        on_priority=None, intercept_send=None, on_cancel_send=None,
     ):
         self.on_press = on_press
         self.on_event = on_event or (lambda text: None)
         self.should_block = should_block
         self.intercept_send = intercept_send
+        self.on_cancel_send = on_cancel_send
         self._held_send = set()
         self.on_blocked = on_blocked
         self.on_urgent = on_urgent  # Shift+F2 / Shift+F4: urgent call(key name)
@@ -218,6 +227,8 @@ class KeyWatcher:
         down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
         if flags & LLKHF_INJECTED:
             return None  # PingPong's own F2/F4 / Esc: never blocked or counted
+        if down and vk == VK_ESCAPE and self.on_cancel_send:
+            self.on_cancel_send()
         if vk in self._held_send:
             # The original down never reached N1MM. Swallow its repeats and
             # matching up even if focus, eligibility or ownership has changed.
@@ -329,6 +340,7 @@ class KeyWatcher:
 
         def proc(code, wparam, lparam):
             if code == 0:
+                kb = None
                 try:
                     kb = ctypes.cast(lparam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
                     if self.decide(kb.vkCode, kb.flags, wparam) == "block":
@@ -337,6 +349,8 @@ class KeyWatcher:
                     errors[0] += 1
                     if errors[0] <= 5:
                         self.on_event("key handler error: {!r}".format(exc))
+                    if self.intercept_send is not None and kb is not None and kb.vkCode in KEY_NAMES and not (kb.flags & LLKHF_INJECTED):
+                        return 1
             return user32.CallNextHookEx(None, code, wparam, lparam)
 
         self._proc = HOOKPROC(proc)  # keep a reference while hooked

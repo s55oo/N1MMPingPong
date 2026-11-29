@@ -6,7 +6,7 @@ from pingpong_interlock import Claim, Marker, Turn
 
 MAGIC = b"PPI1"
 KINDS = frozenset(("claim", "grant", "deny", "unused", "idle", "run", "revoke",
-                   "ack", "open", "wait", "fence", "promise", "higher"))
+                   "ack", "open", "off", "wait", "fence", "promise", "higher"))
 
 
 @dataclass(frozen=True)

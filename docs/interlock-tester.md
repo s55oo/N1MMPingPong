@@ -28,3 +28,33 @@ Run `python tools/check_interlock_network.py --asymmetric` for the proposed owne
 These are client-to-master RTTs. A ping between two non-master PCs does not determine either PC's RTT to the master. CPU time, Windows scheduling and N1MM processing add latency beyond the network model. A collision here means two application datagrams competing for the same turn, or a datagram lost in transit. The test does not simulate Ethernet signalling.
 
 Run `python tools/check_first_claim.py` to exercise repeat transmissions during a change of owner, including duplicate and reordered RUN witnesses, revocations and acknowledgements. These two commands exercise the proposed code on the review branch. The original `test_interlock.py` exercises the released observational lock.
+
+### Desktop review configuration
+
+The first-claim implementation is opt-in on the review branch. Run a separate copy of the review lamp on each test PC. Use the same list of **Windows computer names** on every participating lamp in the `pingpong.ini` next to its executable. For example:
+
+```ini
+[interlock]
+stations = run-pc, inband-1, inband-2
+```
+
+Include the master and every lamp on the test network. Enable **Options → Ping-pong and F12 times → Ping-pong lock** on the master. Each N1MM instance must send its RadioInfo directly to its own lamp at `127.0.0.1:12062` (or the configured lamp port). Stations without a roster use the existing lock. A missing host, a different roster, or an older lamp prevents the participating review lamps from granting an INB slot. An older executable still has its own keyboard behavior. Use an isolated test network for a mixed-version check.
+
+At startup and after a master or membership change, every participant discards its old permission and saves the master's new election term. The band then waits for a fresh same-band RUN transmission. A RUN station must receive the current band state before its local RX-to-TX transition. Its N1MM start report must contain a message caption, because a shared radio can also produce an uncaptioned TX report on an idle PC. The lamp uses the reported TX frequency for split operation. An ambiguous radio selection, missing role, or stale local radio report holds the covered INB keys.
+
+On an open band the first eligible request **received by the master** wins. The original key is held locally. A valid reply delivers it once, and the holder's subsequent send keys can pass locally. A late grant, change of band or role, Escape, or a different foreground window at delivery discards the pending send. A grant expires after 250 ms. Operators can press again. Silence never frees an occupied band. After the holder's confirmed exchange, a same-band RUN station must see its idle report and transmit. The former holder has to acknowledge that it has stayed idle since that RUN witness before another INB can win. Losing the relevant RadioInfo can therefore require another exchange and RUN. Switching the master's lock off also goes through the full-roster acknowledgment, so a delayed old OFF message cannot disable a new session.
+
+### Desktop and timing checks
+
+```sh
+python -m unittest discover -s tests -p test_interlock_lamps.py -v
+python -m unittest discover -s tests -p test_interlock_session.py -v
+python tools/check_interlock_network.py --asymmetric
+python tools/check_first_claim.py
+```
+
+The desktop harness creates independent headless lamps, feeds RadioInfo XML through the desktop callback, sends serialized discovery frames through the interlock receiver and presses keys through the keyboard decision function. It substitutes a virtual LAN, foreground window and Windows key injection. Coverage includes all 13 send keys, both tie orders, four simultaneous INBs in all 24 arrival orders, independent bands, clocked retries, Escape, focus changes, master change and mixed capabilities. A full-mesh sweep assigns separate outbound and return delays to **every pair**, including the holder-to-RUN path. Every pair experiences every integer RTT from 1 to 100 ms. The holder repeats while a revocation is delayed and duplicated. The tester requires a later RUN before a different INB can send.
+
+Measured in the simulated clock, a first key on an open band takes one station-to-master round trip (1–100 ms in the loss-free sweep). Packet loss, processing queues and Windows scheduling can add delay or expire the send. The test does not measure latency on the contest LAN. Application-level collisions mean concurrent claims for a band, including equal arrival times. Lost copies represent the effect of a dropped datagram.
+
+This interlock covers physical F1–F11, Enter and Insert in foreground N1MM while the Windows keyboard hook is running. RUN and INB share a band across modes. It assumes correctly ordered local N1MM radio transitions and trustworthy participants. It cannot retract a message already queued by N1MM, identify RF from another transmitter, or control a paddle, microphone PTT, mouse, another key binding, external automation or an elevated N1MM process invisible to the hook. The review build requires a bench check of actual Windows key delivery and local RadioInfo from the intended N1MM station setup before contest use.

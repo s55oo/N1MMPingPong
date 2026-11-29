@@ -271,7 +271,7 @@ def make_hello(
     n1mm_master="", started=0.0, colors="", block_time=0.0,
     alert_run=False, block_time_run=0.0, pingpong="", problems="", pp_limit="",
     urgent=False, urgent_band="", urgent_mode="", urgent_time=0.0, urgent_priority=False,
-    diag=False,
+    diag=False, interlock="",
 ):
     root = ET.Element("PingPongHello")
     for tag, value in (
@@ -305,6 +305,8 @@ def make_hello(
         ("Diag", "1" if diag else "0"),  # Diagnostics (log to file) is on
     ):
         ET.SubElement(root, tag).text = value
+    if interlock:
+        ET.SubElement(root, "Interlock").text = interlock
     return ET.tostring(root, encoding="utf-8")
 
 def parse_hello(data):
@@ -325,6 +327,7 @@ def parse_hello(data):
         "id": node_id,
         "host": get("Host"),
         "version": get("Version"),
+        "interlock": get("Interlock"),
         "ips": [ip.strip() for ip in get("Ips").split(",") if ip.strip()],
         "local_n1mm": get("LocalN1MM").lower() == "true",
         "color": get("Color"),
