@@ -169,11 +169,13 @@ class KeyWatcher:
     def __init__(
         self, on_press, vk=VK_F12, only_exe=N1MM_EXE,
         should_block=None, on_blocked=None, on_event=None, on_urgent=None,
-        on_priority=None,
+        on_priority=None, intercept_send=None,
     ):
         self.on_press = on_press
         self.on_event = on_event or (lambda text: None)
         self.should_block = should_block
+        self.intercept_send = intercept_send
+        self._held_send = set()
         self.on_blocked = on_blocked
         self.on_urgent = on_urgent  # Shift+F2 / Shift+F4: urgent call(key name)
         self.on_priority = on_priority  # Ctrl+F2 / Ctrl+F4: priority call(key name)
@@ -216,6 +218,12 @@ class KeyWatcher:
         down = wparam in (WM_KEYDOWN, WM_SYSKEYDOWN)
         if flags & LLKHF_INJECTED:
             return None  # PingPong's own F2/F4 / Esc: never blocked or counted
+        if vk in self._held_send:
+            # The original down never reached N1MM. Swallow its repeats and
+            # matching up even if focus, eligibility or ownership has changed.
+            if wparam in (WM_KEYUP, WM_SYSKEYUP):
+                self._held_send.discard(vk)
+            return "block"
         if vk in URGENT_KEYS and self.on_priority is not None and not (flags & LLKHF_ALTDOWN):
             # Ctrl+F2 / Ctrl+F4: priority call. N1MM does not get Ctrl+F4;
             # the lamp sends a plain F4 itself once the others have stopped.
@@ -257,6 +265,11 @@ class KeyWatcher:
             if down and self.on_blocked:
                 self.on_blocked(KEY_NAMES[vk])
             return "block"
+        if (self.intercept_send is not None and vk in KEY_NAMES and down
+                and not (flags & LLKHF_ALTDOWN) and (not self.only_exe or fg() == self.only_exe)):
+            if self.intercept_send(vk):
+                self._held_send.add(vk)
+                return "block"
         if vk == self.vk:
             if down:
                 if not self._down:  # ignore auto-repeat

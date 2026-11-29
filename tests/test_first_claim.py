@@ -122,3 +122,37 @@ class FenceTest(unittest.TestCase):
             voter.promise(Ballot(1, "M"))
         disarm.assert_called_once_with()
         self.assertIsNone(voter.active)
+
+
+class KeyboardClaimTest(unittest.TestCase):
+    def test_first_covered_key_replays_once_when_still_eligible(self):
+        import pingpong_keys as keys
+
+        master = BandAuthority("epoch")
+        master.fence_complete()
+        master.witnessed_run(Marker(master.turn, None, 0))
+        client = BandClient("A", "epoch")
+        issued = []
+
+        def intercept(vk):
+            action, claim = client.press(vk, 1)
+            if claim:
+                issued.append(claim)
+            return action != "pass"
+
+        hook = keys.KeyWatcher(lambda: None, intercept_send=intercept)
+        def key(vk, kind=keys.WM_KEYDOWN, fg=keys.N1MM_EXE, flags=0):
+            return hook.decide(vk, flags, kind, foreground=lambda: fg)
+        self.assertIsNone(key(0x70, fg="other.exe"))
+        self.assertIsNone(key(0x70, flags=keys.LLKHF_ALTDOWN))
+        self.assertEqual(key(0x70), "block")
+        self.assertEqual(key(0x70), "block")
+        self.assertEqual(len(issued), 1)
+        claim, = issued
+        self.assertTrue(master.claim(claim))
+        self.assertEqual(client.grant(claim, .03, True), ("send", 0x70))
+        self.assertEqual(client.grant(claim, .04, True), ("duplicate", None))
+        self.assertIsNone(key(0x70, flags=keys.LLKHF_INJECTED))
+        self.assertEqual(key(0x70, keys.WM_KEYUP, fg="other.exe"), "block")
+        self.assertIsNone(key(0x70))
+        self.assertEqual(len(issued), 1)
