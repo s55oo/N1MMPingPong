@@ -713,6 +713,16 @@ PingPong calculates [CQ WW band status and warnings](#contest-activity-and-cq-ww
 inside the master lamp. For stations using the optional legacy N1MM_timer feed,
 PingPong also displays that feed on the lamps, in the Overview and on its web page.
 
+> **Status (3 Dec 2026): N1MM_timer is no longer used at our station.** Since v1.119 the master lamp
+> reads the N1MM log itself and covers everything we used N1MM_timer for in CQ WW CW / SSB
+> (countdowns, band-change counts, warnings, the red frame). So N1MM_timer is not started any more,
+> and `127.0.0.1:12063` is not needed in N1MM's Broadcast Data. **Kept, not removed:** this receiver
+> on 46071 stays in the lamp (idle while nothing sends to it), and the
+> [N1MM_timer](https://github.com/s55oo/N1MM_timer) repository stays – it is the only tool with the
+> CQ WW RTTY and CQ WPX band-change rules and can check a finished log or Cabrillo file. PingPong's
+> own checks cover **CQ WW CW and SSB only**; other contests have their own rules, which neither
+> tool covers.
+
 - **Red footer `BAND VIOLATION: <text>`**, plus `(+N more)` when there are more, and `· YOUR STATION`
   on the lamp whose N1MM StationName logged one of them. This footer is silent.
 - **Grey `Band watcher offline`**: N1MM_timer was heard before but sent nothing for longer than its
