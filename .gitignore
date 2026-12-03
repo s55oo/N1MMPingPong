@@ -22,3 +22,11 @@ pingpong_error.log
 # PingPong Overview (per-PC)
 pingpong_overview.ini
 pingpong_stats.json
+
+# Per-PC data that must never be committed (pingpong_overview.ini holds the network key)
+pingpong_overview.ini
+pingpong_setup*.json
+pingpong_events.csv
+pingpong_stats.json
+pingpong_updates.log
+logs/

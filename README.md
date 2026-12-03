@@ -489,7 +489,10 @@ keeps the current setting.
 The new exe is downloaded next to the current one and checked against the
 release's **SHA-256** checksum – GitHub's own record of the file and the
 release's `SHA256SUMS.txt`; if either doesn't match (or the two disagree)
-nothing is installed. The running exe is renamed to
+nothing is installed. **A checksum is required:** if neither can be read, the
+update is refused too (an unchecked file is never run). Every download is noted
+in `pingpong_updates.log` next to the exe – the version, `SHA-256 OK` with the
+hash and where it was checked, or `REFUSED` and why. The running exe is renamed to
 `n1mm_lamps.v<old version>.exe` (the backup for **Revert**; only one is
 kept), the new one takes its place and the lamp restarts. `lamps.cfg` and
 `pingpong.ini` are kept.

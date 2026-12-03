@@ -62,6 +62,33 @@ class SumsTest(unittest.TestCase):
         rel = self.release(sha256=self.good, sums_url=url(os.path.join(self.dir, "missing.txt")))
         upd.download(rel, self.target)
 
+    def test_no_checksum_at_all_is_refused(self):
+        with self.assertRaises(ValueError) as err:
+            upd.download(self.release(), self.target)
+        self.assertIn("no SHA-256 checksum", str(err.exception))
+        self.assertFalse(os.path.exists(self.target + ".download"))
+
+    def test_unreachable_sums_file_and_no_github_digest_is_refused(self):
+        with self.assertRaises(ValueError):
+            upd.download(self.release(sums_url=url(os.path.join(self.dir, "missing.txt"))), self.target)
+
+    def test_sums_file_without_this_exe_and_no_github_digest_is_refused(self):
+        path = os.path.join(self.dir, "SHA256SUMS.txt")
+        with open(path, "w") as fh:
+            fh.write("{} *pingpong_overview.exe\n".format("0" * 64))
+        with self.assertRaises(ValueError):
+            upd.download(self.release(sums_url=url(path)), self.target)
+
+    def test_every_download_is_noted(self):
+        upd.download(self.release(sha256=self.good, sums_url=self.sums(self.good)), self.target)
+        with self.assertRaises(ValueError):
+            upd.download(self.release(sha256="4" * 64), self.target)
+        with open(os.path.join(self.dir, upd.UPDATE_LOG), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("v9.9  SHA-256 OK  " + self.good + " (GitHub + SHA256SUMS.txt)", lines[0])
+        self.assertIn("REFUSED  checksum mismatch", lines[1])
+
 
 if __name__ == "__main__":
     unittest.main()

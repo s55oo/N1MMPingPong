@@ -19,6 +19,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import sys
 import urllib.request
 
@@ -118,9 +119,13 @@ def parse_sums(text):
     return sums
 
 
+UPDATE_LOG = "pingpong_updates.log"  # next to the exe: one line per verified download
+
+
 def expected_sha256(release):
     """The SHA-256 the download must have: GitHub's digest and/or the
-    release's SHA256SUMS.txt. If both exist they must agree."""
+    release's SHA256SUMS.txt. If both exist they must agree; if neither can be
+    had, nothing is installed (an unchecked file is never run)."""
     expected = release.get("sha256") or ""
     if release.get("sums_url"):
         try:
@@ -132,6 +137,13 @@ def expected_sha256(release):
         if listed and expected and listed != expected:
             raise ValueError("SHA256SUMS.txt and GitHub disagree - not installed")
         expected = expected or listed
+        release["_checked_by"] = " + ".join(
+            name for name, ok in (("GitHub", release.get("sha256")), ("SHA256SUMS.txt", listed)) if ok)
+    else:
+        release["_checked_by"] = "GitHub" if expected else ""
+    if not expected:
+        raise ValueError("no SHA-256 checksum published for this release (neither GitHub's "
+                         "digest nor SHA256SUMS.txt) - not installed")
     return expected
 
 
@@ -164,15 +176,30 @@ def download(release, target_exe, progress=None):
             raise ValueError(
                 "download incomplete ({} of {} bytes)".format(done, release["size"])
             )
-        if expected and sha.hexdigest() != expected:
-            raise ValueError("checksum mismatch - download corrupted")
+        if sha.hexdigest() != expected:
+            raise ValueError("checksum mismatch - download corrupted or changed - not installed")
         with open(part, "rb") as fh:
             if fh.read(2) != b"MZ":
                 raise ValueError("downloaded file is not a Windows program")
-    except Exception:
+    except Exception as exc:
         _remove(part)
+        _note(target_exe, release, "REFUSED", str(exc))
         raise
+    _note(target_exe, release, "SHA-256 OK", "{} ({})".format(expected, release.get("_checked_by", "")))
     return part
+
+
+def _note(target_exe, release, result, detail):
+    """Append to pingpong_updates.log next to the exe (never stops an update)."""
+    try:
+        line = "{}  {} v{}  {}  {}\n".format(
+            time.strftime("%Y-%m-%d %H:%M:%S"), release.get("name") or os.path.basename(target_exe),
+            release.get("version", "?"), result, " ".join(str(detail).split())[:300])
+        with open(os.path.join(os.path.dirname(target_exe) or ".", UPDATE_LOG), "a",
+                  encoding="utf-8") as fh:
+            fh.write(line)
+    except OSError:
+        pass
 
 
 def _remove(path):
