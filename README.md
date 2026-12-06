@@ -481,14 +481,14 @@ keeps the current setting.
 Set the contest start once on the **master** lamp, in **UTC** (`YYYY-MM-DD HH:MM`;
 the dialog suggests the next Saturday 00:00 UTC; empty = off). The master sends
 it to every lamp. From 5 minutes before the start every **idle** lamp counts
-down in big text – **5 min, 4 min, 3 min, 2 min**, then the last minute in
-seconds, **60, 59 … 4** (white, yellow for the last 10 seconds) – then
+down every second in big text – **5:00, 4:59 … 1:01**, then the last minute
+as **60, 59 … 4** (white, yellow for the last 10 seconds) – then
 **READY / STEADY / GO**, and is back to normal one second after the start.
 
 - A **transmission always shows instead** – the lamp shows the station and its
   message as usual; so does any other lamp state (ping-pong WAIT, F12 call …).
 - The **Overview** shows the same count in a big line under its buttons
-  ("Contest starts in 4 min" … "Contest starts in 42 s", then READY / STEADY /
+  ("Contest starts in 4:59" … "Contest starts in 42 s", then READY / STEADY /
   GO). It is **on by default**;
   **Settings ▾ → Contest start countdown** switches it off (and shows the start
   time set on the master).

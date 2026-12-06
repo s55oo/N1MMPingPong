@@ -14,8 +14,8 @@ class CountdownWordTest(unittest.TestCase):
         return (m.countdown_word(T0, T0 + dt) or (None,))[0]
 
     def test_sequence(self):
-        for dt, word in ((-301, None), (-300.0, "5 min"), (-240.5, "5 min"), (-240.0, "4 min"),
-                         (-180.0, "3 min"), (-120.0, "2 min"), (-60.5, "2 min"), (-60.0, "60"), (-59.5, "60"), (-30, "30"), (-3.5, "4"),
+        for dt, word in ((-301, None), (-300.0, "5:00"), (-299.5, "5:00"), (-299.0, "4:59"),
+                         (-125.0, "2:05"), (-61.0, "1:01"), (-60.5, "1:01"), (-60.0, "60"), (-59.5, "60"), (-30, "30"), (-3.5, "4"),
                          (-3.0, "READY"), (-2.0, "STEADY"), (-1.0, "GO"), (0.0, "GO"), (0.9, "GO"),
                          (1.0, None)):
             self.assertEqual(self.w(dt), word, dt)
@@ -104,7 +104,7 @@ class OverviewTest(unittest.TestCase):
         self.assertEqual(o.count_label.cget("text"), "STEADY")
         master.hello = {"block_time": 30, "contest_start": "{:.0f}".format(now + 200)}
         o._show_countdown(now)
-        self.assertEqual(o.count_label.cget("text"), "Contest starts in 4 min")
+        self.assertEqual(o.count_label.cget("text"), "Contest starts in 3:20")
         o.var_countdown = Var(False)  # switched off in Settings
         o._show_countdown(now)
         self.assertFalse(o.count_label.mapped)

@@ -545,10 +545,10 @@ def read_n1mm_master(path):
     return False
 
 # -- contest-start countdown ----------------------------------------------------
-# Set on the master (UTC), sent to every lamp: an idle lamp counts the minutes
-# from 5 minutes before the start - "5 min", "4 min", "3 min", "2 min" - then
-# the last minute in seconds - 60, 59 ... 4 (white, yellow for the last 10) -
-# then READY / STEADY / GO, and is back to normal one second after the start.
+# Set on the master (UTC), sent to every lamp: an idle lamp counts every second
+# from 5 minutes before the start - 5:00, 4:59 ... 1:01 - then the last minute
+# in seconds - 60, 59 ... 4 (white, yellow for the last 10) - then READY /
+# STEADY / GO, and is back to normal one second after the start.
 # A transmission (or any other lamp state) always shows instead of the count.
 COUNTDOWN_MINUTES = 300.0  # the count starts this many seconds before the start
 COUNTDOWN_FROM = 60.0  # the last minute is counted in seconds
@@ -569,7 +569,8 @@ def countdown_word(start, now):
     if t < -COUNTDOWN_MINUTES or t >= COUNTDOWN_END:
         return None
     if t < -COUNTDOWN_FROM:
-        return "{} min".format(int(-(t // 60))), COUNTDOWN_WHITE  # 5 min at t-5:00 ... 2 min
+        left = int(-(t // 1))  # whole seconds left, rounded up
+        return "{}:{:02d}".format(left // 60, left % 60), COUNTDOWN_WHITE  # 5:00 ... 1:01
     if t < COUNTDOWN_WORDS[0][0]:
         left = int(-(t // 1))  # whole seconds left, rounded up: 60 at t-60.0, 4 at t-3.5
         return str(left), (COUNTDOWN_YELLOW if left <= COUNTDOWN_LATE else COUNTDOWN_WHITE)

@@ -1021,7 +1021,7 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         count = pp.countdown_word(start, now) if self.var_countdown.get() else None
         if count and count[0].isdigit():
             text = "Contest starts in {} s".format(count[0])
-        elif count and count[0].endswith(" min"):
+        elif count and ":" in count[0]:
             text = "Contest starts in " + count[0]
         else:
             text = count[0] if count else ""
