@@ -100,6 +100,10 @@ class OptionsMixin:
                 label="F12 call time, Run…  ({:g} s, holds all stations)".format(
                     self.block_limit_run),
                 command=lambda: self._choose_block_time(run=True))
+            pp_menu.add_separator()
+            pp_menu.add_command(
+                label="Contest start countdown…  ({})".format(self._countdown_text()),
+                command=self._choose_contest_start)
             label = "Ping-pong and F12 times  (for all PCs)"
         else:
             for text in (
@@ -108,6 +112,7 @@ class OptionsMixin:
                 "Ping-pong release time: {}".format(self._pp_limit_text()),
                 "F12 call time: S&P {:g} s, Run {:g} s".format(self.block_limit,
                                                                self.block_limit_run),
+                "Contest start countdown: {}".format(self._countdown_text()),
                 "(set on the master, {})".format(master),
             ):
                 pp_menu.add_command(label=text, state=tk.DISABLED)
@@ -479,6 +484,36 @@ class OptionsMixin:
                 "The rule was not added (no administrator rights given).",
                 parent=self.root,
             )
+
+    def _countdown_text(self):
+        return format_utc_start(self.contest_start) + " UTC" if self.contest_start else "off"
+
+    def _choose_contest_start(self):
+        """Master only: the contest start every lamp counts down to (UTC)."""
+        if not self._i_am_master:
+            return
+        now = time.time()
+        start = self.contest_start if self.contest_start > now else next_saturday_utc(now)
+        text = simpledialog.askstring(
+            "PingPong - contest start countdown",
+            "Contest start in UTC (YYYY-MM-DD HH:MM).\n"
+            "Every idle lamp counts the last 60 seconds: 60 … 4, then\n"
+            "READY / STEADY / GO. A transmission always shows instead.\n"
+            "Empty = off. Used by all lamps.",
+            initialvalue=format_utc_start(start),
+            parent=self.root,
+        )
+        if text is None:
+            return
+        value = parse_utc_start(text) if text.strip() else 0.0
+        if value is None:
+            messagebox.showerror("PingPong", "Not a date and time: {}\nUse YYYY-MM-DD HH:MM (UTC).".format(
+                text), parent=self.root)
+            return
+        self.contest_start = value
+        self.settings.set_text("contest", "countdown_start_utc", format_utc_start(value))
+        self._key_event("contest start countdown {}".format(self._countdown_text()))
+        self.hello_now.set()  # tell all lamps right away
 
     def _pp_limit_text(self):
         return "{:g} s".format(self.pp_limit) if self.pp_limit > 0 else "off – only RUN frees"

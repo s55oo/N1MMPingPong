@@ -476,6 +476,22 @@ keeps the current setting.
   clicks, PTT or paddle).
 - How it works step by step: [docs/COMMUNICATION.md](docs/COMMUNICATION.md#5-ping-pong-lock).
 
+### Contest start countdown (master: Options ▾ → Ping-pong and F12 times → Contest start countdown…)
+
+Set the contest start once on the **master** lamp, in **UTC** (`YYYY-MM-DD HH:MM`;
+the dialog suggests the next Saturday 00:00 UTC; empty = off). The master sends
+it to every lamp. In the last minute before the start every **idle** lamp counts
+down in big numbers – **60, 59 … 4** (white, yellow for the last 10 seconds) –
+then **READY / STEADY / GO**, and is back to normal one second after the start.
+
+- A **transmission always shows instead** – the lamp shows the station and its
+  message as usual; so does any other lamp state (ping-pong WAIT, F12 call …).
+- The **Overview** shows the same count in a big line under its buttons
+  ("Contest starts in 42 s", then READY / STEADY / GO). It is **on by default**;
+  **Settings ▾ → Contest start countdown** switches it off (and shows the start
+  time set on the master).
+- Each PC counts with its own clock, so keep the PC clocks synchronised.
+
 ### Updates and switching back (Options ▾ → Updates)
 
 | Item | What it does |
@@ -707,6 +723,7 @@ PC, kept by updates.
 | `[network]` | `block_time`, `block_time_run` – F12 block times (S&P call, Run call); `pingpong` – ping-pong lock yes/no; `pp_limit` – ping-pong release time (0–40 s); all last received from the master |
 | `[window]` | `x`, `y`, `compact` – where the lamp was and whether it was in compact mode; `size` (normal / large / xlarge), `night` (yes/no) |
 | `[n1mm]` | optional `ini` – path of N1MM's settings file, if it isn't in the usual `Documents\N1MM Logger+` folder |
+| `[contest]` | `countdown_start_utc` – contest start for the countdown (`YYYY-MM-DD HH:MM`, UTC; last received from the master); optional `database_folder` |
 
 ---
 

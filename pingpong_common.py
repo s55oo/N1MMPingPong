@@ -544,6 +544,63 @@ def read_n1mm_master(path):
         return None
     return False
 
+# -- contest-start countdown ----------------------------------------------------
+# Set on the master (UTC), sent to every lamp: an idle lamp counts the last
+# minute before the start - 60, 59 ... 4 (white, yellow for the last 10) - then
+# READY / STEADY / GO, and is back to normal one second after the start. A
+# transmission (or any other lamp state) always shows instead of the count.
+COUNTDOWN_FROM = 60.0
+COUNTDOWN_LATE = 10.0
+COUNTDOWN_END = 1.0
+COUNTDOWN_WORDS = ((-3.0, "READY", "#ff6b6b"), (-2.0, "STEADY", "#ffe066"), (-1.0, "GO", "#7CFC00"))
+COUNTDOWN_WHITE = "#ffffff"
+COUNTDOWN_YELLOW = "#ffe066"
+_START_FORMATS = ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S")
+
+
+def countdown_word(start, now):
+    """(text, colour) to show at `now` for a contest start (epoch, UTC), or
+    None outside t-60 s .. t+1 s or when no start is set."""
+    if not start:
+        return None
+    t = now - start
+    if t < -COUNTDOWN_FROM or t >= COUNTDOWN_END:
+        return None
+    if t < COUNTDOWN_WORDS[0][0]:
+        left = int(-(t // 1))  # whole seconds left, rounded up: 60 at t-60.0, 4 at t-3.5
+        return str(left), (COUNTDOWN_YELLOW if left <= COUNTDOWN_LATE else COUNTDOWN_WHITE)
+    shown = None
+    for from_t, word, colour in COUNTDOWN_WORDS:
+        if t >= from_t:
+            shown = (word, colour)
+    return shown
+
+
+def parse_utc_start(text):
+    """'2026-12-12 00:00' (UTC) -> epoch seconds, None if not a full date and time."""
+    import calendar
+
+    text = " ".join((text or "").replace("T", " ").split())
+    for fmt in _START_FORMATS:
+        try:
+            return float(calendar.timegm(time.strptime(text, fmt)))
+        except ValueError:
+            continue
+    return None
+
+
+def format_utc_start(epoch):
+    return time.strftime("%Y-%m-%d %H:%M", time.gmtime(epoch)) if epoch else ""
+
+
+def next_saturday_utc(now):
+    """Next Saturday 00:00 UTC after `now` (most contest weekends start then)."""
+    day = time.gmtime(now)
+    days = (5 - day.tm_wday) % 7 or 7
+    midnight = now - (day.tm_hour * 3600 + day.tm_min * 60 + day.tm_sec)
+    return midnight + days * 86400
+
+
 def _float(text):
     try:
         return float(text)
@@ -566,6 +623,7 @@ class Peer:
         self.block_time_run = 0.0
         self.pingpong = ""  # master only: "1" ping-pong lock on, "0" off
         self.pp_limit = ""  # master only: ping-pong release time in s ("0".."40")
+        self.contest_start = ""  # master only: countdown start, epoch UTC ("0" = off, "" = not sent)
         self.alert_run = False
         self.urgent = False
         self.urgent_band = ""

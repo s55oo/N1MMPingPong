@@ -270,7 +270,7 @@ def make_hello(
     n1mm_master="", started=0.0, colors="", block_time=0.0,
     alert_run=False, block_time_run=0.0, pingpong="", problems="", pp_limit="",
     urgent=False, urgent_band="", urgent_mode="", urgent_time=0.0, urgent_priority=False,
-    diag=False,
+    diag=False, contest_start="",
 ):
     root = ET.Element("PingPongHello")
     for tag, value in (
@@ -301,7 +301,8 @@ def make_hello(
         ("UrgentMode", urgent_mode or ""),
         ("UrgentTime", "{:.3f}".format(urgent_time or 0.0)),
         ("UrgentPriority", "1" if urgent_priority else "0"),
-        ("Diag", "1" if diag else "0"),  # Diagnostics (log to file) is on
+        ("Diag", "1" if diag else "0"),
+        ("ContestStart", contest_start or ""),  # master only: countdown start, epoch UTC, "0" = off  # Diagnostics (log to file) is on
     ):
         ET.SubElement(root, tag).text = value
     return ET.tostring(root, encoding="utf-8")
@@ -342,6 +343,7 @@ def parse_hello(data):
         "block_time_run": _float(get("BlockTimeRun")),
         "pingpong": get("PingPong"),
         "pp_limit": get("PPLimit"),
+        "contest_start": get("ContestStart"),
         "problems": [p for p in get("Problems").split("|") if p],
         "urgent": get("Urgent") == "1",
         "urgent_band": get("UrgentBand"),

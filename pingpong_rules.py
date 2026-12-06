@@ -246,6 +246,7 @@ class RulesMixin:
         peer.block_time_run = info.get("block_time_run", 0.0) or 0.0
         peer.pingpong = info.get("pingpong", "")
         peer.pp_limit = info.get("pp_limit", "")
+        peer.contest_start = info.get("contest_start", "")
         peer.alert_run = info.get("alert_run", False)
         peer.urgent = info.get("urgent", False)
         peer.urgent_band = info.get("urgent_band", "")
@@ -335,6 +336,7 @@ class RulesMixin:
             "block_time_run": self.block_limit_run if self._i_am_master else 0.0,
             "pingpong": ("1" if self.pp_enabled else "0") if self._i_am_master else "",
             "pp_limit": "{:g}".format(self.pp_limit) if self._i_am_master else "",
+            "contest_start": "{:.0f}".format(getattr(self, "contest_start", 0.0)) if self._i_am_master else "",
             "problems": "|".join(self._problems(time.time())),
             "urgent": self.urgent_on,
             "urgent_band": self.urgent_key[0],

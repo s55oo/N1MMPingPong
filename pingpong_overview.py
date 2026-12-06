@@ -790,6 +790,11 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         # the window stays narrow.
         top = tk.Frame(self.root, padx=8, pady=4)
         top.pack(fill=tk.X)
+        # Contest-start countdown (start time set on the master lamp): a big
+        # line under the buttons for the last 60 s, then READY / STEADY / GO.
+        self._count_top = top
+        self.count_label = tk.Label(self.root, text="", font=("Segoe UI", 28, "bold"),
+                                    bg="#202124", fg="white", pady=6)
         line1 = tk.Frame(top)  # status text left, contest buttons right
         line1.pack(fill=tk.X)
         row1 = tk.Frame(line1, pady=2)
@@ -823,6 +828,9 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
         self.update_all_button.pack(**pad)
         # Settings: station setup, network password, web page firewall, window.
         self.var_top = tk.BooleanVar(value=self.cfg.get("window", "on_top", fallback="no") == "yes")
+        # On unless switched off in Settings.
+        self.var_countdown = tk.BooleanVar(
+            value=self.cfg.get("window", "countdown", fallback="yes") != "no")
         self.settings_button = tk.Menubutton(row2, text="Settings ▾", relief=tk.RAISED)
         self.settings_menu = tk.Menu(self.settings_button, tearoff=0,
                                      postcommand=self._fill_settings_menu)
@@ -988,6 +996,39 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                       command=self._collect_logs)
         m.add_separator()
         m.add_checkbutton(label="Always on top", variable=self.var_top, command=self._on_top)
+        with self.lock:
+            start = self._contest_start(time.time())
+        m.add_checkbutton(
+            label="Contest start countdown  ({})".format(
+                pp.format_utc_start(start) + " UTC" if start else "not set - set it on the master lamp"),
+            variable=self.var_countdown, command=self._on_countdown)
+
+    def _on_countdown(self):
+        self.cfg.set("window", "countdown", "yes" if self.var_countdown.get() else "no")
+        self._save()
+
+    def _contest_start(self, now):
+        """The master lamp's contest start (epoch UTC), 0 if none."""
+        for lamp in self._masters(now):
+            value = pp._float(lamp.hello.get("contest_start", "") or "")
+            if value > 0:
+                return value
+        return 0.0
+
+    def _show_countdown(self, now):
+        with self.lock:
+            start = self._contest_start(now)
+        count = pp.countdown_word(start, now) if self.var_countdown.get() else None
+        text = ("Contest starts in " + count[0] + " s") if count and count[0].isdigit() else (
+            count[0] if count else "")
+        if not count:
+            if self.count_label.winfo_ismapped():
+                self.count_label.pack_forget()
+            return
+        if self.count_label.cget("text") != text or self.count_label.cget("fg") != count[1]:
+            self.count_label.configure(text=text, fg=count[1])
+        if not self.count_label.winfo_ismapped():
+            self.count_label.pack(fill=tk.X, after=self._count_top)
 
     def _on_top(self, save=True):
         self.root.attributes("-topmost", bool(self.var_top.get()))
@@ -1256,6 +1297,10 @@ class Overview(AdminMixin, StatsMixin, WebMixin):
                         "0": ("Ping-pong lock: OFF", "#d0d0d0")}.get(pp_state, ("Ping-pong lock: ?", "#d0d0d0"))
             if self.pp_button.cget("text") != text:
                 self.pp_button.configure(text=text, bg=bg, activebackground=bg)
+        try:  # never let the countdown stop the table refresh
+            self._show_countdown(time.time())
+        except Exception:
+            pp.log_error("contest countdown display")
         self.head.configure(text=snap["head"], fg=(
             "#c00000" if snap["warn"] or snap["ready"] == "bad"
             else "#1f8a3b" if snap["ready"] == "ok" else "black"))

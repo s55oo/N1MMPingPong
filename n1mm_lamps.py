@@ -273,6 +273,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         # Ping-pong lock on/off: set on the master, used by every lamp.
         self.pp_enabled = self.settings.get_text("network", "pingpong", "yes") != "no"
         self.pp_limit = clamp_pp(self.settings.get_text("network", "pp_limit", "{:g}".format(PP_LIMIT)))
+        # Contest-start countdown (UTC), set on the master and used by all lamps.
+        self.contest_start = parse_utc_start(self.settings.get_text("contest", "countdown_start_utc", "")) or 0.0
         self._slots = {}  # band -> [holder station ip, time of its last TX start]
         self._pp_locked = False
         self._pp_holder = None
@@ -466,6 +468,12 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                 self.settings.set_text("network", "pingpong", "yes" if self.pp_enabled else "no")
                 self._key_event("ping-pong lock {} (set on the master)".format(
                     "ON" if self.pp_enabled else "OFF"))
+            if master.contest_start != "" and _float(master.contest_start) != getattr(self, "contest_start", 0.0):
+                self.contest_start = max(0.0, _float(master.contest_start))
+                # Remember it, so this PC keeps it if it becomes master.
+                self.settings.set_text("contest", "countdown_start_utc", format_utc_start(self.contest_start))
+                self._key_event("contest start countdown {} (set on the master)".format(
+                    format_utc_start(self.contest_start) + " UTC" if self.contest_start else "off"))
             if master.pp_limit != "" and clamp_pp(master.pp_limit) != self.pp_limit:
                 self.pp_limit = clamp_pp(master.pp_limit)
                 self.settings.set_text("network", "pp_limit", "{:g}".format(self.pp_limit))
@@ -1236,9 +1244,16 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                 idle = "F12 · {} s".format(self._my_call_left(now))
             if now - self._f12_refused <= 2.0 and self._band_busy is not None:
                 idle = "F12 busy · {}".format(self.peer_name(self._band_busy))
+            # Contest-start countdown: only on an otherwise idle lamp - any
+            # transmission or other lamp state shows instead.
+            count = countdown_word(getattr(self, "contest_start", 0.0), time.time()) if idle == "—" else None
+            if count:
+                idle = count[0]
             if self.canvas.itemcget(self.text_id, "text") != idle:
                 self.canvas.itemconfigure(self.text_id, text=idle)
                 self.canvas.itemconfigure(self.text_id, font=self._font_for(idle))
+            if count:
+                self.canvas.itemconfigure(self.text_id, fill=self._shade(count[1]))
             header = ""
             if self.alert_on:
                 header = "F12 call ON ({} MHz, {}) · {} s left – F12 = off  ·  ".format(
