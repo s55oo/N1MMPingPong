@@ -14,7 +14,8 @@ class CountdownWordTest(unittest.TestCase):
         return (m.countdown_word(T0, T0 + dt) or (None,))[0]
 
     def test_sequence(self):
-        for dt, word in ((-61, None), (-60.0, "60"), (-59.5, "60"), (-30, "30"), (-3.5, "4"),
+        for dt, word in ((-301, None), (-300.0, "5 min"), (-240.5, "5 min"), (-240.0, "4 min"),
+                         (-180.0, "3 min"), (-120.0, "2 min"), (-60.5, "2 min"), (-60.0, "60"), (-59.5, "60"), (-30, "30"), (-3.5, "4"),
                          (-3.0, "READY"), (-2.0, "STEADY"), (-1.0, "GO"), (0.0, "GO"), (0.9, "GO"),
                          (1.0, None)):
             self.assertEqual(self.w(dt), word, dt)
@@ -22,6 +23,7 @@ class CountdownWordTest(unittest.TestCase):
     def test_colours(self):
         self.assertEqual(m.countdown_word(T0, T0 - 11)[1], m.COUNTDOWN_WHITE)
         self.assertEqual(m.countdown_word(T0, T0 - 10)[1], m.COUNTDOWN_YELLOW)
+        self.assertEqual(m.countdown_word(T0, T0 - 200)[1], m.COUNTDOWN_WHITE)
 
     def test_off(self):
         self.assertIsNone(m.countdown_word(0.0, T0))
@@ -100,6 +102,9 @@ class OverviewTest(unittest.TestCase):
         master.hello_seen = round(now + 42.5) - 2  # the master is still heard
         o._show_countdown(round(now + 42.5) - 2)
         self.assertEqual(o.count_label.cget("text"), "STEADY")
+        master.hello = {"block_time": 30, "contest_start": "{:.0f}".format(now + 200)}
+        o._show_countdown(now)
+        self.assertEqual(o.count_label.cget("text"), "Contest starts in 4 min")
         o.var_countdown = Var(False)  # switched off in Settings
         o._show_countdown(now)
         self.assertFalse(o.count_label.mapped)

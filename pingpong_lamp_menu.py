@@ -497,8 +497,9 @@ class OptionsMixin:
         text = simpledialog.askstring(
             "PingPong - contest start countdown",
             "Contest start in UTC (YYYY-MM-DD HH:MM).\n"
-            "Every idle lamp counts the last 60 seconds: 60 … 4, then\n"
-            "READY / STEADY / GO. A transmission always shows instead.\n"
+            "Every idle lamp counts 5, 4, 3, 2 min, then the last minute\n"
+            "in seconds (60 … 4), then READY / STEADY / GO.\n"
+            "A transmission always shows instead.\n"
             "Empty = off. Used by all lamps.",
             initialvalue=format_utc_start(start),
             parent=self.root,
