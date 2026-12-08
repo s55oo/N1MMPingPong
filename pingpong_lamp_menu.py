@@ -69,6 +69,7 @@ class OptionsMixin:
                 signals.add_radiobutton(label=label, variable=role, value=name)
             display.add_cascade(label=f"Radio {nr} · RUN/MULT assignment", menu=signals)
         menu.add_cascade(label="Display", menu=display)
+        self._add_callbook_menu(menu)
 
         # Calls and keys
         calls = tk.Menu(menu, tearoff=0)

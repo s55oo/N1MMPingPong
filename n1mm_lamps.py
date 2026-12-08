@@ -63,6 +63,7 @@ from pingpong_common import _float, guarded, log_error  # noqa: F401
 from pingpong_net import *  # noqa: F401,F403
 from pingpong_net import _sender_socket  # noqa: F401
 from pingpong_lamp_band import BandAlertMixin
+from pingpong_lamp_callbook import CallbookMixin
 from pingpong_lamp_menu import OptionsMixin
 from pingpong_lamp_phone import PhoneMixin
 from pingpong_lamp_update import UpdateMixin
@@ -168,7 +169,7 @@ APP_ICON_B64 = (
 FONT_SIZES = [(4, 34), (8, 29), (12, 23), (9999, 21)]  # +30 % (v1.30)
 
 
-class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMixin):
+class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMixin, CallbookMixin):
     def __init__(self, root, config_path, port, stale, discovery_port=None,
                  phone_port=phone.PHONE_PORT):
         self.root = root
@@ -295,6 +296,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         self.root.bind("<Configure>", self._on_root_configure, add="+")
         self.stop = threading.Event()
         self._band_init()
+        self._callbook_init()  # Callbook panel (off by default)
         self.thread = threading.Thread(
             target=listener_loop,
             args=("0.0.0.0", port, self.on_packet, self.stop),
@@ -316,6 +318,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
                     self.on_relay,
                     self.on_command,
                     self.on_band,
+                    self.on_callbook,
                 ),
                 daemon=True,
             )
@@ -375,6 +378,8 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
     @locked
     def on_packet(self, src, data, relayed=False):
         local_input = not relayed and contest_log.local_input(src, self.local_nets)
+        if local_input:
+            self._callbook_packet(data)  # call + Space in this PC's N1MM
         if local_input and b"<appinfo" in data.lower():
             selected = contest_log.selection(data)
             if selected is not None:
@@ -1118,6 +1123,7 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
         owners = self._color_owners(now)
         self._update_master(owners, now)
         self._band_update(now)
+        self._callbook_update(now)
         role = self._my_role_now()
         if role != self._last_role:
             if self._last_role:
@@ -1537,6 +1543,10 @@ class DisplayApp(RulesMixin, OptionsMixin, UpdateMixin, PhoneMixin, BandAlertMix
     def on_close(self):
         try:
             self._save_window()
+        except Exception:
+            pass
+        try:
+            self._callbook_close()
         except Exception:
             pass
         if self.key_watcher is not None:

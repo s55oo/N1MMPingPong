@@ -30,3 +30,4 @@ pingpong_events.csv
 pingpong_stats.json
 pingpong_updates.log
 logs/
+pingpong_callbook_cache.json

@@ -655,7 +655,7 @@ def send_relay(share, payload):
 
 def discovery_loop(
     port, node_id, get_state, on_networks, on_hello, stop, hello_now=None,
-    share=None, on_relay=None, on_command=None, on_band=None,
+    share=None, on_relay=None, on_command=None, on_band=None, on_callbook=None,
 ):
     """Active discovery between PCs running PingPong.
 
@@ -738,6 +738,11 @@ def discovery_loop(
             if on_band is not None:
                 guarded("contest status", on_band)(addr[0], data)
             continue
+        if data.startswith(CALLBOOK_MAGIC):
+            # Callbook cache sharing between lamps (pingpong_callbook.py).
+            if on_callbook is not None:
+                guarded("callbook share", on_callbook)(addr[0], data)
+            continue
         if data.startswith(BAND_MAGIC):
             # A BAND VIOLATION alert from N1MM_timer, passed on by the master's lamp.
             if on_band is not None:
@@ -764,6 +769,7 @@ def discovery_loop(
             pass
 
 BAND_MAGIC = b"PPB1"  # see pingpong_bandalert.py
+CALLBOOK_MAGIC = b"PPK1"  # see pingpong_callbook.py
 
 def loopback_loop(port, on_datagram, stop):
     """Receive datagrams on 127.0.0.1:`port` only (N1MM_timer on this PC).

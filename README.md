@@ -476,6 +476,38 @@ keeps the current setting.
   clicks, PTT or paddle).
 - How it works step by step: [docs/COMMUNICATION.md](docs/COMMUNICATION.md#5-ping-pong-lock).
 
+### Callbook panel (Options ▾ → Callbook)
+
+Callbooker's lookups inside the lamp – **off by default**, switched on per PC
+with **Options ▾ → Callbook → Show the callbook panel**. A panel at the bottom
+of the lamp looks up the call you type in N1MM and press **Space** on, in
+**QRZCQ, HamQTH and QRZ.com in parallel**, and shows every source's answer
+side by side, like [Callbooker](https://github.com/s55oo/N1MM_callbook):
+
+- `Dave - MA/5` – all sources agree (light green for three, yellow for two);
+  `Dave - MA/5 MA/4 MA/5` – they differ, so you see it and pick the right one.
+- HF: first name + US state / CQ zone (no state for DX). Above 30 MHz: the locator.
+- `…` a source is still being asked, `·` it had no data. The small line under it
+  shows the call, where the answer came from (`local` cache, `LAN` = another
+  lamp, `online`) and the sources asked.
+
+**What N1MM must send:** *Broadcast Data → External Callsign Lookup* to
+`127.0.0.1:12062` – the lamp's own port, so no extra port and no clash with other
+programs.
+
+**Logins (optional):** *Callbook → QRZ.com login…* (paid XML subscription; without
+it QRZ is only used above 30 MHz for the locator) and *HamQTH login…* (free
+account; without it the public page is used). They are stored in plain text in
+`pingpong.ini` on that PC – keep that file private (it already holds the network
+key).
+
+**Shared cache:** results are kept 3 days in `pingpong_callbook_cache.json` and
+shared between the lamps over PingPong's own signed network (UDP 46070): a call
+one position already looked up comes from the other lamp (`LAN`) instead of the
+internet. At start a lamp asks the others for their newest 300 calls, sent
+slowly so the live radio data always comes first. Older lamps ignore these
+messages. Lookups run in the background and never delay the lamp.
+
 ### Contest start countdown (master: Options ▾ → Ping-pong and F12 times → Contest start countdown…)
 
 Set the contest start once on the **master** lamp, in **UTC** (`YYYY-MM-DD HH:MM`;
@@ -725,6 +757,7 @@ PC, kept by updates.
 | `[network]` | `block_time`, `block_time_run` – F12 block times (S&P call, Run call); `pingpong` – ping-pong lock yes/no; `pp_limit` – ping-pong release time (0–40 s); all last received from the master |
 | `[window]` | `x`, `y`, `compact` – where the lamp was and whether it was in compact mode; `size` (normal / large / xlarge), `night` (yes/no) |
 | `[n1mm]` | optional `ini` – path of N1MM's settings file, if it isn't in the usual `Documents\N1MM Logger+` folder |
+| `[callbook]` | `enabled` (yes/no), `qrz_username`, `qrz_password`, `hamqth_username`, `hamqth_password` – the Callbook panel; the passwords are in plain text, keep the file private |
 | `[contest]` | `countdown_start_utc` – contest start for the countdown (`YYYY-MM-DD HH:MM`, UTC; last received from the master); optional `database_folder` |
 
 ---

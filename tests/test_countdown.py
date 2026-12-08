@@ -102,8 +102,10 @@ class OverviewTest(unittest.TestCase):
         master.hello_seen = round(now + 42.5) - 2  # the master is still heard
         o._show_countdown(round(now + 42.5) - 2)
         self.assertEqual(o.count_label.cget("text"), "STEADY")
-        master.hello = {"block_time": 30, "contest_start": "{:.0f}".format(now + 200)}
-        o._show_countdown(now)
+        whole = float(round(now))
+        master.hello = {"block_time": 30, "contest_start": "{:.0f}".format(whole + 200)}
+        master.hello_seen = whole
+        o._show_countdown(whole)  # exactly 200 s before: no rounding in the test
         self.assertEqual(o.count_label.cget("text"), "Contest starts in 3:20")
         o.var_countdown = Var(False)  # switched off in Settings
         o._show_countdown(now)
