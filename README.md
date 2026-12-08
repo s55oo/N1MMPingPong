@@ -479,7 +479,15 @@ keeps the current setting.
 ### Callbook panel (Options ▾ → Callbook)
 
 Callbooker's lookups inside the lamp – **off by default**, switched on per PC
-with **Options ▾ → Callbook → Show the callbook panel**. A panel at the bottom
+with **Options ▾ → Callbook → Show the callbook panel**.
+
+![Callbook panel under the lamp: INB1 sends CQ; S53WW looked up online, QRZ and two more sources asked, two agree](docs/callbook-panel.png)
+
+*On the station, 8 Dec 2026 (v1.135): INB1 transmits `Cq` on the lamp; under it the
+Callbook panel for S53WW – `Robi - 15` (first name, CQ zone; no state for a
+non-US call), **yellow** because two of the three sources agree;
+`S53WW · online · QRZ / QRZCQ / HamQTH` = looked up on the internet in those
+three sources.* A panel at the bottom
 of the lamp looks up the call you type in N1MM and press **Space** on, in
 **QRZCQ, HamQTH and QRZ.com in parallel**, and shows every source's answer
 side by side, like [Callbooker](https://github.com/s55oo/N1MM_callbook):
@@ -490,6 +498,13 @@ side by side, like [Callbooker](https://github.com/s55oo/N1MM_callbook):
 - `…` a source is still being asked, `·` it had no data. The small line under it
   shows the call, where the answer came from (`local` cache, `LAN` = another
   lamp, `online`) and the sources asked.
+- **Sources asked:** QRZCQ and HamQTH always; QRZ.com too with a QRZ login, or
+  above 30 MHz (its public page has the locator). They can't be switched off one
+  by one yet.
+- **When only one source answers** (a site is down, slow or doesn't know the
+  call), the panel still shows it, e.g. `Dave - MA/5 ·` – in **white**, because
+  there is nothing to compare it with. Each source has 8 s; answers appear as
+  they arrive, so one slow site never holds back the others.
 
 **What N1MM must send:** *Broadcast Data → External Callsign Lookup* to
 `127.0.0.1:12062` – the lamp's own port, so no extra port and no clash with other

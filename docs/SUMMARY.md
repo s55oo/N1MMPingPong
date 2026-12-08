@@ -57,6 +57,15 @@ captain a one-page [quick chart](PingPong-captain-chart.pdf).
   ![Phone lamp QR code (example addresses)](phone-qr.png)
 
   ![Phone lamp – RUN1 on an iPhone over ZeroTier](phone-lamp.png)
+- **Callbook panel** (Options ▾ → Callbook, off by default): when you type a
+  call in N1MM and press Space, a panel under the lamp shows the operator's
+  first name and the CQ zone / US state (above 30 MHz the locator) from
+  **QRZCQ, HamQTH and QRZ.com side by side** – like Callbooker, now inside the
+  lamp. Light green when three sources agree, yellow for two. Results are
+  shared between the lamps, so a call one position looked up appears at once
+  on the others.
+
+  ![Callbook panel under the lamp](callbook-panel.png)
 
 ### Warn other operators without transmitting
 - **F12 call:** "hold off, please".
@@ -206,6 +215,9 @@ lamps…**, **Settings ▾** and **Statistics ▾**.)*
      the contest in N1MM so the master receives its database name and contest number.
 
      ![N1MM Broadcast Data – Radio line](n1mm-broadcast-data.png)
+   - For the **Callbook panel**, also send **External Callsign Lookup** to
+     `127.0.0.1:12062`, and tick **Options ▾ → Callbook → Show the callbook
+     panel** (optionally with your QRZ.com / HamQTH login).
    - Start the lamp.
    - Set **My name**. The ping-pong role follows N1MM by itself
      (Run = RUN, S&P = INB).

@@ -31,6 +31,12 @@ One page for every operating position. **Printable PDF:**
 
 `F12 busy · RUN2` means a call is already running on your band. Wait until it ends.
 
+**Callbook panel** (under the lamp, if switched on): after you type a call and press
+**Space**, it shows e.g. `Robi - 15` – first name and CQ zone (US: state/zone; above
+30 MHz: locator) from QRZCQ, HamQTH and QRZ.com. **Green** = three sources agree,
+**yellow** = two, **white** = only one answered or they all differ (then every
+source's value is shown – pick the right one). `·` = no data from that source.
+
 ## 3. Taking turns (ping-pong)
 
 **RUN transmits → `GO` → the first INB takes the slot → the other INBs `WAIT` → RUN transmits again**
