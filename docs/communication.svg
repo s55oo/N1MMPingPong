@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" font-family="Segoe UI, Arial, Helvetica, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="660" viewBox="0 0 1000 660" font-family="Segoe UI, Arial, Helvetica, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#333"/>
@@ -9,83 +9,139 @@
     <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#777"/>
     </marker>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6a52b5"/>
+    </marker>
   </defs>
-  <rect width="960" height="500" fill="#ffffff"/>
-  <text x="480" y="30" text-anchor="middle" font-size="19" font-weight="700" fill="#222">PingPong – communication</text>
-  <text x="480" y="420" text-anchor="middle" font-size="10" fill="#555">N1MM may also send to 127.0.0.1 only – the lamp relays its own N1MM data on 46070</text>
+  <rect width="1000" height="660" fill="#ffffff"/>
+  <text x="500" y="30" text-anchor="middle" font-size="19" font-weight="700" fill="#222">PingPong – communication (v1.135)</text>
 
-  <!-- PC 1 -->
-  <rect x="20" y="52" width="330" height="352" rx="12" fill="#f5f7fb" stroke="#9aa6bd"/>
-  <text x="185" y="76" text-anchor="middle" font-size="14" font-weight="700" fill="#333">PC 1 · RUN1 (OO840G4)</text>
-  <rect x="120" y="92" width="190" height="52" rx="8" fill="#dbe8ff" stroke="#4a6fb5"/>
-  <text x="215" y="123" text-anchor="middle" font-size="14" font-weight="600">N1MM Logger+</text>
-  <rect x="120" y="196" width="190" height="88" rx="8" fill="#ffe7a8" stroke="#c07a00"/>
-  <text x="215" y="236" text-anchor="middle" font-size="14" font-weight="600">PingPong lamp</text>
-  <text x="215" y="256" text-anchor="middle" font-size="10" fill="#555">F12 call · role · phone web :8047</text>
-  <text x="215" y="272" text-anchor="middle" font-size="11" font-weight="700" fill="#a06000">MASTER</text>
-  <rect x="30" y="300" width="84" height="56" rx="8" fill="#e8e1ff" stroke="#6a52b5"/>
-  <text x="72" y="320" text-anchor="middle" font-size="12" font-weight="600">Overview</text>
-  <text x="72" y="335" text-anchor="middle" font-size="10" fill="#555">web :8046</text>
-  <text x="72" y="348" text-anchor="middle" font-size="10" fill="#555">(master PC)</text>
-  <rect x="120" y="336" width="190" height="44" rx="22" fill="#eeeeee" stroke="#888"/>
-  <text x="215" y="363" text-anchor="middle" font-size="13">Keyboard</text>
-  <line x1="215" y1="336" x2="215" y2="288" stroke="#333" stroke-width="1.6" marker-end="url(#a)"/>
-  <text x="222" y="316" font-size="11" fill="#333">F12, F-keys</text>
-  <line x1="150" y1="196" x2="150" y2="148" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
-  <text x="44" y="168" font-size="11" fill="#555">keys passed on</text>
-  <text x="44" y="182" font-size="11" fill="#555">(F1–F11 blocked</text>
-  <text x="44" y="196" font-size="11" fill="#555"> by call or lock)</text>
+  <!-- ===== Master PC ===== -->
+  <rect x="20" y="50" width="400" height="430" rx="12" fill="#f5f7fb" stroke="#9aa6bd"/>
+  <text x="220" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#333">Master PC (its N1MM is network master)</text>
 
-  <!-- PC 2 -->
-  <rect x="610" y="52" width="330" height="352" rx="12" fill="#f5f7fb" stroke="#9aa6bd"/>
-  <text x="775" y="76" text-anchor="middle" font-size="14" font-weight="700" fill="#333">PC 2 · RUN2 (OO840G3)</text>
-  <rect x="650" y="92" width="190" height="52" rx="8" fill="#dbe8ff" stroke="#4a6fb5"/>
-  <text x="745" y="123" text-anchor="middle" font-size="14" font-weight="600">N1MM Logger+</text>
-  <rect x="650" y="196" width="190" height="88" rx="8" fill="#ffe7a8" stroke="#c07a00"/>
-  <text x="745" y="236" text-anchor="middle" font-size="14" font-weight="600">PingPong lamp</text>
-  <text x="745" y="256" text-anchor="middle" font-size="10" fill="#555">F12 call · role · phone web :8047</text>
-  <rect x="650" y="336" width="190" height="44" rx="22" fill="#eeeeee" stroke="#888"/>
-  <text x="745" y="363" text-anchor="middle" font-size="13">Keyboard</text>
-  <line x1="745" y1="336" x2="745" y2="288" stroke="#333" stroke-width="1.6" marker-end="url(#a)"/>
-  <text x="752" y="316" font-size="11" fill="#333">F12, F-keys</text>
-  <line x1="810" y1="196" x2="810" y2="148" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
-  <text x="818" y="168" font-size="11" fill="#555">keys passed on</text>
-  <text x="818" y="182" font-size="11" fill="#555">(F1–F11 blocked</text>
-  <text x="818" y="196" font-size="11" fill="#555"> by call or lock)</text>
+  <rect x="40" y="88" width="170" height="50" rx="8" fill="#dbe8ff" stroke="#4a6fb5"/>
+  <text x="125" y="118" text-anchor="middle" font-size="14" font-weight="600">N1MM Logger+</text>
 
-  <!-- LAN bus -->
-  <rect x="440" y="88" width="80" height="300" rx="14" fill="#e3f4e3" stroke="#3d8b3d" stroke-width="1.5"/>
-  <text x="480" y="220" text-anchor="middle" font-size="13" font-weight="700" fill="#2c6e2c">LAN</text>
-  <text x="480" y="238" text-anchor="middle" font-size="11" fill="#2c6e2c">Wi-Fi / VPN</text>
-  <text x="480" y="262" text-anchor="middle" font-size="10" fill="#2c6e2c">broadcast</text>
-  <text x="480" y="276" text-anchor="middle" font-size="10" fill="#2c6e2c">x.x.x.255</text>
+  <rect x="250" y="88" width="150" height="50" rx="8" fill="#eef6ee" stroke="#4f8a4f"/>
+  <text x="325" y="109" text-anchor="middle" font-size="12" font-weight="600">N1MM log database</text>
+  <text x="325" y="125" text-anchor="middle" font-size="10" fill="#555">SQLite (.s3db), all PCs' QSOs</text>
+  <line x1="210" y1="113" x2="248" y2="113" stroke="#777" stroke-width="1.4" stroke-dasharray="4,3" marker-end="url(#g)"/>
 
-  <!-- N1MM -> LAN (12062) -->
-  <line x1="310" y1="112" x2="438" y2="112" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
-  <text x="374" y="104" text-anchor="middle" font-size="11" font-weight="600">UDP 12062</text>
-  <text x="374" y="128" text-anchor="middle" font-size="10" fill="#555">RadioInfo …</text>
-  <line x1="650" y1="112" x2="522" y2="112" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
-  <text x="586" y="104" text-anchor="middle" font-size="11" font-weight="600">UDP 12062</text>
-  <text x="586" y="128" text-anchor="middle" font-size="10" fill="#555">RadioInfo …</text>
+  <rect x="40" y="210" width="230" height="96" rx="8" fill="#ffe7a8" stroke="#c07a00"/>
+  <text x="155" y="236" text-anchor="middle" font-size="14" font-weight="600">PingPong lamp</text>
+  <text x="155" y="252" text-anchor="middle" font-size="11" font-weight="700" fill="#a06000">MASTER</text>
+  <text x="155" y="268" text-anchor="middle" font-size="10" fill="#555">colors · F12 times · lock · countdown</text>
+  <text x="155" y="282" text-anchor="middle" font-size="10" fill="#555">CQ WW status from the log</text>
+  <text x="155" y="296" text-anchor="middle" font-size="10" fill="#555">Callbook panel · phone web :8047</text>
 
-  <!-- LAN -> lamps (12062) -->
-  <line x1="440" y1="214" x2="312" y2="214" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
-  <text x="374" y="207" text-anchor="middle" font-size="11" font-weight="600">UDP 12062</text>
-  <line x1="520" y1="214" x2="648" y2="214" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
-  <text x="586" y="207" text-anchor="middle" font-size="11" font-weight="600">UDP 12062</text>
+  <!-- N1MM -> lamp (loopback) -->
+  <line x1="110" y1="138" x2="110" y2="208" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
+  <text x="117" y="160" font-size="11" font-weight="600">127.0.0.1:12062</text>
+  <text x="117" y="174" font-size="10" fill="#555">RadioInfo · AppInfo</text>
+  <text x="117" y="188" font-size="10" fill="#555">LookupInfo (Space)</text>
+  <!-- keys back to N1MM -->
+  <line x1="60" y1="208" x2="60" y2="140" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <!-- DB -> lamp -->
+  <path d="M 325 138 Q 325 250 272 250" fill="none" stroke="#4f8a4f" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#g)"/>
+  <text x="300" y="186" font-size="10" fill="#3d6e3d">read-only,</text>
+  <text x="300" y="199" font-size="10" fill="#3d6e3d">every few s</text>
 
-  <!-- lamps <-> LAN (46070) -->
-  <line x1="312" y1="266" x2="438" y2="266" stroke="#c07a00" stroke-width="2.4" marker-start="url(#b)" marker-end="url(#b)"/>
-  <text x="374" y="259" text-anchor="middle" font-size="11" font-weight="600" fill="#a06000">UDP 46070</text>
-  <text x="374" y="283" text-anchor="middle" font-size="10" fill="#a06000">Hello + N1MM relay</text>
-  <line x1="522" y1="266" x2="648" y2="266" stroke="#c07a00" stroke-width="2.4" marker-start="url(#b)" marker-end="url(#b)"/>
-  <text x="586" y="259" text-anchor="middle" font-size="11" font-weight="600" fill="#a06000">UDP 46070</text>
-  <text x="586" y="283" text-anchor="middle" font-size="10" fill="#a06000">Hello + N1MM relay</text>
+  <rect x="40" y="330" width="110" height="34" rx="17" fill="#eeeeee" stroke="#888"/>
+  <text x="95" y="352" text-anchor="middle" font-size="12">Keyboard</text>
+  <line x1="95" y1="330" x2="95" y2="308" stroke="#333" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="40" y="380" font-size="10" fill="#555">F12, F-keys. Dashed up:</text>
+  <text x="40" y="393" font-size="10" fill="#555">keys passed on to N1MM,</text>
+  <text x="40" y="406" font-size="10" fill="#555">F1–F11 / Enter / Insert held</text>
+  <text x="40" y="419" font-size="10" fill="#555">back by a call or the lock</text>
 
-  <!-- GitHub -->
-  <rect x="390" y="430" width="180" height="50" rx="8" fill="#f0f0f0" stroke="#555"/>
-  <text x="480" y="452" text-anchor="middle" font-size="13" font-weight="600">GitHub releases</text>
-  <text x="480" y="469" text-anchor="middle" font-size="10" fill="#555">HTTPS · updates only</text>
-  <path d="M 260 284 Q 260 455 386 455" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
-  <path d="M 700 284 Q 700 455 574 455" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <rect x="190" y="330" width="100" height="58" rx="8" fill="#e8e1ff" stroke="#6a52b5"/>
+  <text x="240" y="352" text-anchor="middle" font-size="12" font-weight="600">Overview</text>
+  <text x="240" y="367" text-anchor="middle" font-size="10" fill="#555">web :8046</text>
+  <text x="240" y="380" text-anchor="middle" font-size="10" fill="#555">logs\ folder</text>
+
+  <rect x="300" y="402" width="110" height="58" rx="8" fill="#f4f4f4" stroke="#999" stroke-dasharray="4,3"/>
+  <text x="355" y="422" text-anchor="middle" font-size="11" font-weight="600" fill="#555">N1MM_timer</text>
+  <text x="355" y="436" text-anchor="middle" font-size="10" fill="#777">optional, legacy</text>
+  <text x="355" y="450" text-anchor="middle" font-size="10" fill="#777">WPX / RTTY rules</text>
+  <path d="M 330 402 Q 330 300 272 292" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <text x="340" y="378" font-size="10" fill="#555">127.0.0.1:46071</text>
+  <text x="340" y="391" font-size="10" fill="#555">BAND VIOLATION</text>
+
+  <!-- ===== Other PC ===== -->
+  <rect x="580" y="50" width="400" height="430" rx="12" fill="#f5f7fb" stroke="#9aa6bd"/>
+  <text x="780" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#333">Every other PC (RUN2, INB1 …)</text>
+  <rect x="700" y="88" width="170" height="50" rx="8" fill="#dbe8ff" stroke="#4a6fb5"/>
+  <text x="785" y="118" text-anchor="middle" font-size="14" font-weight="600">N1MM Logger+</text>
+  <rect x="700" y="210" width="230" height="96" rx="8" fill="#ffe7a8" stroke="#c07a00"/>
+  <text x="815" y="240" text-anchor="middle" font-size="14" font-weight="600">PingPong lamp</text>
+  <text x="815" y="260" text-anchor="middle" font-size="10" fill="#555">F12 call · role from N1MM (Run / S&amp;P)</text>
+  <text x="815" y="276" text-anchor="middle" font-size="10" fill="#555">countdown · red frame · CQ WW corners</text>
+  <text x="815" y="292" text-anchor="middle" font-size="10" fill="#555">Callbook panel · phone web :8047</text>
+  <line x1="770" y1="138" x2="770" y2="208" stroke="#333" stroke-width="2.4" marker-end="url(#a)"/>
+  <text x="777" y="160" font-size="11" font-weight="600">127.0.0.1:12062</text>
+  <text x="777" y="174" font-size="10" fill="#555">RadioInfo · AppInfo</text>
+  <text x="777" y="188" font-size="10" fill="#555">LookupInfo (Space)</text>
+  <line x1="720" y1="208" x2="720" y2="140" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <rect x="700" y="330" width="110" height="34" rx="17" fill="#eeeeee" stroke="#888"/>
+  <text x="755" y="352" text-anchor="middle" font-size="12">Keyboard</text>
+  <line x1="755" y1="330" x2="755" y2="308" stroke="#333" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="600" y="420" font-size="10" fill="#555">N1MM may send to 127.0.0.1 only: each lamp passes its</text>
+  <text x="600" y="433" font-size="10" fill="#555">own N1MM's RadioInfo on to the others (PPR1 relay).</text>
+
+  <!-- ===== Network ===== -->
+  <rect x="445" y="88" width="110" height="392" rx="14" fill="#e3f4e3" stroke="#3d8b3d" stroke-width="1.5"/>
+  <text x="500" y="118" text-anchor="middle" font-size="13" font-weight="700" fill="#2c6e2c">LAN</text>
+  <text x="500" y="135" text-anchor="middle" font-size="11" fill="#2c6e2c">Wi-Fi · ZeroTier</text>
+  <text x="500" y="151" text-anchor="middle" font-size="10" fill="#2c6e2c">broadcast x.x.x.255</text>
+  <text x="500" y="420" text-anchor="middle" font-size="11" font-weight="700" fill="#a06000">UDP 46070</text>
+  <text x="500" y="436" text-anchor="middle" font-size="10" fill="#a06000">signed with the</text>
+  <text x="500" y="449" text-anchor="middle" font-size="10" fill="#a06000">network password</text>
+
+  <!-- lamps <-> network (46070) -->
+  <line x1="272" y1="236" x2="443" y2="236" stroke="#c07a00" stroke-width="2.4" marker-start="url(#b)" marker-end="url(#b)"/>
+  <line x1="557" y1="236" x2="698" y2="236" stroke="#c07a00" stroke-width="2.4" marker-start="url(#b)" marker-end="url(#b)"/>
+  <rect x="452" y="176" width="96" height="104" rx="6" fill="#fff7e6" stroke="#e0b060"/>
+  <text x="500" y="192" text-anchor="middle" font-size="10" font-weight="700" fill="#a06000">lamp ↔ lamp</text>
+  <text x="500" y="207" text-anchor="middle" font-size="10" fill="#7a4a00">Hello (3 s)</text>
+  <text x="500" y="220" text-anchor="middle" font-size="10" fill="#7a4a00">PPR1 relay</text>
+  <text x="500" y="233" text-anchor="middle" font-size="10" fill="#7a4a00">PPS1 CQ WW status</text>
+  <text x="500" y="246" text-anchor="middle" font-size="10" fill="#7a4a00">PPB1 band alert</text>
+  <text x="500" y="259" text-anchor="middle" font-size="10" fill="#7a4a00">PPK1 callbook</text>
+  <text x="500" y="272" text-anchor="middle" font-size="10" fill="#7a4a00">cache</text>
+
+  <!-- Overview <-> network -->
+  <path d="M 290 352 L 443 352" fill="none" stroke="#6a52b5" stroke-width="2" marker-start="url(#p)" marker-end="url(#p)"/>
+  <rect x="452" y="300" width="96" height="92" rx="6" fill="#f1edff" stroke="#a99ad8"/>
+  <text x="500" y="316" text-anchor="middle" font-size="10" font-weight="700" fill="#4b3a8a">Overview</text>
+  <text x="500" y="330" text-anchor="middle" font-size="10" fill="#4b3a8a">→ PPC1 commands</text>
+  <text x="500" y="343" text-anchor="middle" font-size="10" fill="#4b3a8a">← PPP1 ping</text>
+  <text x="500" y="356" text-anchor="middle" font-size="10" fill="#4b3a8a">← PPL1 logs</text>
+  <text x="500" y="369" text-anchor="middle" font-size="10" fill="#4b3a8a">← Hello · PPR1</text>
+  <text x="500" y="382" text-anchor="middle" font-size="10" fill="#4b3a8a">← PPS1 · PPB1</text>
+
+  <!-- ===== Outside ===== -->
+  <rect x="40" y="520" width="270" height="62" rx="8" fill="#f0f0f0" stroke="#555"/>
+  <text x="175" y="544" text-anchor="middle" font-size="13" font-weight="600">GitHub releases</text>
+  <text x="175" y="561" text-anchor="middle" font-size="10" fill="#555">HTTPS · updates only · SHA-256 checked</text>
+  <text x="175" y="574" text-anchor="middle" font-size="10" fill="#555">lamps and Overview</text>
+
+  <rect x="365" y="520" width="270" height="62" rx="8" fill="#e9f1ff" stroke="#4a6fb5"/>
+  <text x="500" y="544" text-anchor="middle" font-size="13" font-weight="600">QRZCQ · HamQTH · QRZ.com</text>
+  <text x="500" y="561" text-anchor="middle" font-size="10" fill="#555">HTTPS · Callbook panel lookups</text>
+  <text x="500" y="574" text-anchor="middle" font-size="10" fill="#555">only lamps with the panel on</text>
+
+  <rect x="690" y="520" width="270" height="62" rx="8" fill="#fff0f0" stroke="#b55a5a"/>
+  <text x="825" y="544" text-anchor="middle" font-size="13" font-weight="600">Phone / browser</text>
+  <text x="825" y="561" text-anchor="middle" font-size="10" fill="#555">TCP 8047 phone lamp (every lamp)</text>
+  <text x="825" y="574" text-anchor="middle" font-size="10" fill="#555">TCP 8046 Overview page · read only</text>
+
+  <path d="M 130 480 L 130 518" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <path d="M 230 480 L 420 518" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <path d="M 790 480 L 580 518" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+  <path d="M 890 518 L 890 480" fill="none" stroke="#777" stroke-width="1.4" stroke-dasharray="5,4" marker-end="url(#g)"/>
+
+  <text x="500" y="616" text-anchor="middle" font-size="10" fill="#555">Solid black: N1MM's own broadcast (Broadcast Data → Radio, Application Info, External Callsign Lookup to 127.0.0.1:12062).</text>
+  <text x="500" y="631" text-anchor="middle" font-size="10" fill="#555">Orange: PingPong's network, UDP 46070 – every message signed when a network password is set. Dashed: optional or read-only.</text>
+  <text x="500" y="646" text-anchor="middle" font-size="10" fill="#555">The master is the lamp on the PC whose N1MM is network master; if it goes, another lamp takes over after 12 s.</text>
 </svg>

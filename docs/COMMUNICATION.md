@@ -7,6 +7,7 @@ using the programs see the [README](../README.md); in short:
 
 - [1. Overview](#1-overview)
 - [2. Ports and messages](#2-ports-and-messages)
+- [2a. Contest, alert, callbook and log messages](#2a-contest-alert-callbook-and-log-messages)
 - [3. A transmission on the lamp](#3-a-transmission-on-the-lamp)
 - [4. F12 call and F-key block](#4-f12-call-and-f-key-block)
 - [5. Ping-pong lock](#5-ping-pong-lock)
@@ -21,14 +22,19 @@ using the programs see the [README](../README.md); in short:
 ## 1. Overview
 
 Every operating PC runs **N1MM Logger+** and one **PingPong lamp**; the
-master PC can also run the **PingPong Overview**. There are five kinds of
-traffic:
+master PC can also run the **PingPong Overview**. There are these kinds of
+traffic (state: v1.135):
 
-1. **N1MM → lamp** (UDP 12062): N1MM's own External Broadcast; the
-   **Radio** line on N1MM's **Broadcast Data** tab must include
-   `127.0.0.1:12062`, e.g. `127.0.0.1:12060 127.0.0.1:12062` (other
-   programs keep N1MM's usual 12060; the other lines need no change).
-   See the [screenshot](n1mm-broadcast-data.png).
+1. **N1MM → lamp** (UDP 12062): N1MM's own External Broadcast; on N1MM's
+   **Broadcast Data** tab these lines must include `127.0.0.1:12062`:
+   - **Radio** (required) – `RadioInfo`: band, mode, frequency, TX and the
+     function-key caption, e.g. `127.0.0.1:12060 127.0.0.1:12062`;
+   - **Application Info** (for the CQ WW band status) – `AppInfo`: which
+     contest and log database N1MM has open; used only by the master lamp;
+   - **External Callsign Lookup** (for the Callbook panel) – `LookupInfo`,
+     sent when the operator types a call and presses Space.
+
+   Other programs keep their own ports; see the [screenshot](n1mm-broadcast-data.png).
    PingPong only listens to it and never sends anything on this port.
 2. **Lamp ↔ lamp** (UDP 46070): small `PingPongHello` messages with each
    PC's name, color, role, F12 call and state – the **master** adds the
@@ -36,8 +42,16 @@ traffic:
    a **copy of each PC's own
    N1MM `RadioInfo`** (relay), so every lamp sees every station on any
    network the lamps share (LAN, ZeroTier, VPN), even if N1MM only sends to
-   `127.0.0.1`.
-3. **Lamp → GitHub** (HTTPS): only to check for and download updates.
+   `127.0.0.1`. Since v1.109 the same port also carries the master's
+   **CQ WW status** (`PPS1`), a **BAND VIOLATION** alert (`PPB1`), the
+   **Callbook cache** (`PPK1`) and **diagnostics logs** for the Overview
+   (`PPL1`) – see [2a](#2a-contest-alert-callbook-and-log-messages). The
+   master's hello also carries the **contest start** for the countdown.
+3. **Lamp → internet** (HTTPS): GitHub, to check for and download updates
+   (every download must match its SHA-256); and – only on lamps with the
+   **Callbook panel** on – QRZCQ, HamQTH and QRZ.com for the call lookups.
+   The **master lamp** also reads N1MM's **log database** on its own PC
+   (SQLite `.s3db`, read-only, every few seconds) for the CQ WW status.
 4. **Overview** (optional, on the master PC): `pingpong_overview.exe`
    listens on UDP 46070 – hellos and relays – and shows all stations in a
    window and as a web page on **TCP 8046** (`http://<master PC>:8046`)
@@ -59,8 +73,19 @@ traffic:
    `{"cmd": "setup", "pcs": {"<pc name>": {"alias", "color"}}, "master":
    {"block_time", "block_time_run", "pingpong", "pp_limit"}}` – **Restore
    setup**: each lamp (v1.81+) takes the entry of its own Windows computer
-   name; the master's lamp also takes `master` and passes it on in its hello.
-5. **Phone lamp** (optional, every lamp): a web page on **TCP 8047**
+   name; the master's lamp also takes `master` and passes it on in its hello;
+   `{"cmd": "diagnostics", "value": "1"/"0"}` – Diagnostics on/off on all
+   lamps (v1.110+);
+   `{"cmd": "sendlog"}` – **Collect diagnostics logs**: each lamp (v1.114+)
+   sends the newest ~600 KB of its log as `PPL1` pieces; `{"cmd": "relog",
+   "to", "sid", "pieces"}` asks one lamp again for missing pieces (v1.116+).
+   The Overview also receives `PPS1` / `PPB1` and shows the CQ WW status,
+   BAND VIOLATION and the contest countdown.
+5. **N1MM_timer → master lamp** (optional, legacy; UDP **127.0.0.1:46071**,
+   loopback only): N1MM_timer's BAND VIOLATION JSON. The master lamp passes
+   it on as `PPB1`. Not needed for CQ WW any more (the master reads the log
+   itself); see the README.
+6. **Phone lamp** (optional, every lamp): a web page on **TCP 8047**
    (`http://<this PC>:8047`, `/state` = JSON) with the lamp as it is now
    and one tile per band. Read only; the lamp builds the state only while
    a phone asks for it.
@@ -83,14 +108,18 @@ all PCs on the LAN, Wi-Fi or VPN receive them.
 
 | Port | Direction | Sent by | Content |
 |---|---|---|---|
-| **UDP 12062** | N1MM → lamp (and LAN, if a subnet broadcast is added) | N1MM (External Broadcast) | XML: `RadioInfo`, `contactinfo`, `spot`, `dynamicresults` … |
-| **UDP 46070** | lamp ↔ lamp, Overview → lamps | PingPong | XML: `PingPongHello`; `PPR1` + lamp id + N1MM `RadioInfo` (relay); `PPC1` + JSON command from the Overview (update, ping-pong lock on/off, lamp test, ping, emergency restart/stop, restore setup); `PPP1` + JSON ping answer (lamp → Overview, unicast) |
-| HTTPS 443 | lamp / Overview → `api.github.com`, `github.com` | PingPong | release list, exe download |
+| **UDP 12062** | N1MM → lamp (and LAN, if a subnet broadcast is added) | N1MM (External Broadcast) | XML: `RadioInfo` (used), `AppInfo` (master: contest + database), `LookupInfo` (Callbook panel); others such as `contactinfo`, `spot`, `dynamicresults` are ignored |
+| **UDP 46070** | lamp ↔ lamp, lamps ↔ Overview | PingPong | XML: `PingPongHello`; `PPR1` + lamp id + N1MM `RadioInfo` (relay); `PPS1` + JSON CQ WW status (master → all); `PPB1` + JSON BAND VIOLATION (master → all); `PPK1` + JSON Callbook cache entry / request / sync (lamp ↔ lamp); `PPC1` + JSON command from the Overview (update, ping-pong lock, lamp test, ping, emergency restart/stop, restore setup, diagnostics, sendlog, relog); `PPP1` + JSON ping answer (lamp → Overview, unicast); `PPL1` + JSON head + compressed log piece (lamp → Overview) |
+| UDP 46071 | N1MM_timer → master lamp, `127.0.0.1` only | N1MM_timer (optional) | JSON `n1mm_timer.alert` (and, from an Overview helping an older master, `PPS1`) |
+| HTTPS 443 | lamp / Overview → `api.github.com`, `github.com` | PingPong | release list, exe download (SHA-256 required) |
+| HTTPS 443 | lamp → `www.qrzcq.com`, `www.hamqth.com`, `xmldata.qrz.com` / `www.qrz.com` | PingPong lamp, only with the Callbook panel on | call lookups (logins from `pingpong.ini`) |
+| file, read-only | master lamp → N1MM log database (`.s3db`) | PingPong lamp | QSOs, contest, RUN/MULT tags for the CQ WW status |
 | TCP 8046 | browser → master PC | PingPong Overview | web page with the live table (`/`, `/data.json`) |
 | TCP 8047 | phone / browser → any lamp PC | PingPong lamp | phone lamp (`/`, `/state`), read only |
 
 **Network password (optional, v1.91+).** When a password is set on the
-PCs, every message on UDP 46070 (hello, `PPR1`, `PPC1`, `PPP1`) ends in
+PCs, every message on UDP 46070 (hello, `PPR1`, `PPS1`, `PPB1`, `PPK1`,
+`PPC1`, `PPP1`, `PPL1`) ends in
 `\n#PPS1 <unix time> <HMAC-SHA256>` – the first 32 hex digits of
 HMAC-SHA256(key, `<unix time> <message>`), key = PBKDF2-SHA256(password).
 Receivers with the password accept only messages with a valid signature
@@ -148,6 +177,8 @@ from.
   <UrgentMode>CW</UrgentMode>
   <UrgentTime>1793127941.120</UrgentTime>
   <UrgentPriority>0</UrgentPriority>  <!-- 1 = Ctrl+F2/F4: stations on that band/mode get Esc and wait -->
+  <Diag>0</Diag>                   <!-- 1 = Diagnostics (log to file) is on (v1.114+) -->
+  <ContestStart>1797033600</ContestStart>  <!-- contest start for the countdown, unix time UTC, "0" = off; only from the master (v1.132+) -->
 </PingPongHello>
 ```
 
@@ -175,6 +206,56 @@ sequenceDiagram
   the last 15 s, the relayed copy is ignored.
 - Every address of a PingPong PC maps to one station, so a PC seen over
   both LAN and ZeroTier is listed once.
+
+---
+
+## 2a. Contest, alert, callbook and log messages
+
+All of these travel on UDP 46070 like the hello and are signed with the
+network password when one is set. Older lamps ignore message types they don't
+know.
+
+### CQ WW status (`PPS1`, master → all, v1.118+)
+
+The master lamp reads the N1MM log database on its PC (the one N1MM's
+`AppInfo` names; read-only, every few seconds) and sends `PPS1` + JSON about
+every 2 s: `{"v":1, "instance", "seq", "sent", "ttl":10, "state":{…}}`. `state`
+has the category (`MS` / `M2`), per signal (RUN / MULT or TX1 / TX2) the band
+and the end of its 10-minute period or the band changes this clock hour, the
+latest QSO per station, and (Multi-Single) `roles`: each PC's RUN/MULT tag per
+radio from its latest QSO (v1.130+). Lamps draw it on the lamp's lower corners,
+show the amber warnings and the **red frame** when their own radio is on
+another band than its signal during the 10 minutes (v1.129+). A message older
+than `ttl` is ignored ("Timer data unavailable").
+
+### BAND VIOLATION (`PPB1`, master → all, v1.117+)
+
+From the optional N1MM_timer: it sends JSON to `127.0.0.1:46071` on the master
+PC; the master lamp checks it and passes it on unchanged as `PPB1` + JSON.
+Lamps and the Overview accept it only from the master and show the red footer.
+
+### Callbook cache (`PPK1`, lamp ↔ lamp, v1.135+)
+
+Only lamps with the Callbook panel on send these:
+`{"v":1, "k":"entry", "call", "sources":[{name, state, cqzone, grid, country}, …], "ts"}`
+after a lookup or as an answer; `{"k":"req", "call"}` on a cache miss (the
+lamp waits 50 ms for an entry before asking the internet); `{"k":"sync"}` once,
+8 s after start – the others replay their newest 300 entries at 50 per second.
+Never a login. Newer `ts` wins; a lamp ignores its own messages.
+
+### Diagnostics logs (`PPL1`, lamp → Overview, v1.114+)
+
+After `{"cmd":"sendlog"}` each lamp sends its log as `PPL1` + JSON head
+`{"n", "name", "sid", "i", "c", "raw"}` + `\n` + up to 1000 bytes of the gzip
+stream. The Overview asks for missing pieces with `{"cmd":"relog"}` and saves
+the log in its `logs\` folder.
+
+### Contest countdown (hello, v1.132+)
+
+The master puts the contest start (unix time, UTC) in `<ContestStart>`; every
+lamp copies it. From 5:00 before the start an idle lamp counts every second,
+then READY / STEADY / GO; a transmission always shows instead. Each PC counts
+with its own clock.
 
 ---
 
@@ -390,7 +471,7 @@ sequenceDiagram
     alt newer version and accepted
         L->>GH: download n1mm_lamps.exe
         GH-->>L: n1mm_lamps.exe.download
-        Note over L: check size + SHA-256 + "MZ" header
+        Note over L: check size + SHA-256 (required, v1.131+) + "MZ" header<br/>line in pingpong_updates.log
         Note over L: rename running exe → n1mm_lamps.v<old>.exe (backup)<br/>move download → n1mm_lamps.exe
         L->>L: start new exe, close this one
     else no update
@@ -435,6 +516,12 @@ Defender and publishes release `v<version>` with notes from
 | Keyboard watcher re-installed | every 10 s (Windows drops slow hooks silently) |
 | Update check | lamp: once, 3 s after start; Overview: 3 s after start, then every 30 min |
 | Ping (Overview → lamps) | every 5 min (first 10 s after start) and on **Ping now**; answers later than 2 s count as lost; over 500 ms = slow |
+| CQ WW status (`PPS1`) | from the master about every 2 s; valid 10 s (`ttl`) |
+| BAND VIOLATION (`PPB1`) | N1MM_timer every 2 s; valid `ttl_s` (10 s), then "Band watcher offline" |
+| Contest countdown | from 5:00 before the start, every second; READY t-3 s, STEADY t-2 s, GO t-1 s; normal again at t+1 s |
+| Callbook lookup | 0.3 s after the call stops changing; 50 ms wait for another lamp's cache; 8 s per source; cache 3 days |
+| Callbook sync | once, 8 s after the panel starts; answers at most 300 entries, 50 per second, at most once per 30 s |
+| Collect logs | missing pieces asked again after 1.5 s quiet, up to 4 times; a lamp without answer is reported after 20 s |
 
 ---
 
@@ -456,3 +543,7 @@ Defender and publishes release `v<version>` with notes from
 | Ping-pong lock never locks | 12062 + roles | lock **ON** on the master; a station in **Run** (role RUN) on the same band; check the Role column in the Overview |
 | INB stays locked although RUN transmits | 12062 / relay | RUN's messages must be N1MM-started (not paddle/PTT); RUN's data must reach the INB (Diagnostics shows `RUN transmits – slot free`) |
 | No update offered | lamp → GitHub | internet access to github.com |
+| `REFUSED` in `pingpong_updates.log` | lamp → GitHub | the download didn't match its SHA-256, or no checksum was published – nothing was installed |
+| CQ WW corners say "Timer data unavailable" | master → all (`PPS1`) | the master's N1MM sends **Application Info** to `127.0.0.1:12062`; the master reads the right log; firewall 46070 |
+| Callbook panel stays on "waiting for a call" | N1MM → lamp (12062) | **External Callsign Lookup** ticked with `127.0.0.1:12062`; type the call and press **Space** |
+| Callbook shows `lookup failed` | lamp → internet | the PC reaches qrzcq.com / hamqth.com / qrz.com; logins under **Options ▾ → Callbook** |
