@@ -58,9 +58,12 @@ Three tools are provided:
 
 ![PingPong lamp](PingPong.png)
 
-*RUN1 (PC OO840G4, role RUN) is transmitting `CQ` on 7016.00 kHz CW.
-(Screenshot from an older version – since v1.99 the window is dark, with
-a rounded lamp.)*
+*The master lamp (v1.135, December 2026): **INB1** is transmitting `Cq` on
+3547.00 kHz. The top line shows the phone-lamp addresses (LAN and ZeroTier).
+At the bottom the [Callbook panel](#callbook-panel-options--callbook): the call
+**S53WW** typed in N1MM and looked up `online` in QRZ.com, QRZCQ and HamQTH –
+`Robi - 15` (first name, CQ zone) in yellow because two of the three sources
+agree.*
 
 ---
 
